@@ -329,14 +329,15 @@ export function initDrawUI(ctx) {
     return e.p - base;
   }
   function visBody(d) {
-    return `<div class="vislist">${VIS_UNITS.map(([u, n, max]) => {
+    const extraVis = (k, n) => `<div class="visrow"><label class="chk"><input type="checkbox" data-f="visx_${k}" ${d.vis?.[k] !== false ? 'checked' : ''}> ${n}</label></div>`;
+    return `<div class="vislist">${extraVis('ticks', 'Tick')}${VIS_UNITS.map(([u, n, max]) => {
       const v = visEntry(d.vis, u);
       return `<div class="visrow" data-u="${u}"><label class="chk"><input type="checkbox" data-vu-on="${u}" ${v.on ? 'checked' : ''}> ${n}</label>
         <input type="number" min="1" max="${max}" data-vu-min="${u}" value="${v.min}">
         <div class="dual"><i style="left:${(v.min - 1) / (max - 1) * 100}%;right:${100 - (v.max - 1) / (max - 1) * 100}%"></i>
           <input type="range" min="1" max="${max}" data-vu-lo="${u}" value="${v.min}"><input type="range" min="1" max="${max}" data-vu-hi="${u}" value="${v.max}"></div>
         <input type="number" min="1" max="${max}" data-vu-max="${u}" value="${v.max}"></div>`;
-    }).join('')}</div>`;
+    }).join('')}${extraVis('ranges', 'Ranges')}</div>`;
   }
 
   function renderSettings() {
@@ -408,6 +409,7 @@ export function initDrawUI(ctx) {
       else if (['middle', 'priceLabels', 'timeLabel', 'alwaysStats', 'labels', 'extendLines', 'oneColor'].includes(f)) d.opt[f] = el.checked;
       else if (f === 'fillAlpha') { d.opt.fillAlpha = el.value / 100; d.style.fillOn = true; const b = el.nextElementSibling; if (b) b.textContent = el.value + '%'; }
       else if (f === 'fillOn') d.style.fillOn = el.checked;
+      else if (f?.startsWith('visx_')) d.vis = { ...(d.vis || {}), [f.slice(5)]: el.checked };
       else if (f === 'text') d.text = el.value;
       else if (f === 'tsize') d.textStyle = { ...(d.textStyle || {}), size: +el.value };
       else if (['valign', 'halign', 'orient'].includes(f)) d.textStyle = { ...(d.textStyle || {}), [f]: el.value };

@@ -861,25 +861,30 @@ function measureBox(g, a, b, c, price, time) {
   const ty = up ? Math.min(a.y, b.y) - 14 : Math.max(a.y, b.y) + 14;
   g.text(mx, ty, parts.join('  ·  '), { align: 'center', color: '#fff', bg: col, font: '11px system-ui' });
 }
+// Geometri pitchfork seperti TradingView:
+//  Original: median dari A melewati tengah B–C
+//  Schiff: titik awal median = (x A, tengah harga A–B)
+//  Schiff Termodifikasi: titik awal median = tengah A–B
+//  Di Dalam: arah median = dari tengah A–B ke C, median mulai di tengah B–C
 export function pfOrigin(kind, a, b, c3) {
   if (kind === 'schiff') return { x: a.x, y: (a.y + b.y) / 2 };
-  if (kind === 'mod') return mid(a, b);
-  if (kind === 'inside') return mid(a, mid(b, c3));
+  if (kind === 'mod' || kind === 'inside') return mid(a, b);
   return a;
 }
 function pitchfork(kind) {
   return (g, [a, b, c3], d) => {
-    if (!c3) return g.seg(a, b);
+    const one = opt(d, 'oneColor') ? (d.opt?.oneColorVal || d.style.color) : null;
+    const medCol = one || opt(d, 'medianColor');
+    if (!c3) return g.seg(a, b, { color: medCol });
     const o = pfOrigin(kind, a, b, c3);
     const m = mid(b, c3);
-    const dv = dir(o, m);
+    const dv = kind === 'inside' ? dir(o, c3) : dir(o, m);
     if (!dv) return;
     const back = opt(d, 'extendLines');
     const far = p => ({ x: p.x + dv.x * 1e5, y: p.y + dv.y * 1e5 });
     const near = p => back ? { x: p.x - dv.x * 1e5, y: p.y - dv.y * 1e5 } : p;
     const h = { x: (c3.x - b.x) / 2, y: (c3.y - b.y) / 2 };
     const at = v => ({ x: m.x + h.x * v, y: m.y + h.y * v });
-    const one = opt(d, 'oneColor') ? (d.opt?.oneColorVal || d.style.color) : null;
     const fa = d.style.fillOn === false ? 0 : opt(d, 'fillAlpha');
     const lv = levelsOf(d, PF_LV).filter(l => l.on).sort((x, y) => x.v - y.v);
     // latar antar level (kedua sisi median)
@@ -894,9 +899,13 @@ function pitchfork(kind) {
         prev = l.v;
       }
     }
-    g.seg(b, c3);
-    if (kind !== 'std') g.seg(a, o, { dash: [3, 3], width: 1 });
-    g.seg(back ? near(o) : o, far(o), { color: one || opt(d, 'medianColor') });
+    // garis bantu (warna median): A–B dan B–C, lalu garis awal median
+    if (kind !== 'std') g.seg(a, b, { color: medCol });
+    g.seg(b, c3, { color: medCol });
+    if (kind === 'inside') {
+      g.seg(o, c3, { color: medCol });
+      g.seg(back ? near(m) : m, far(m), { color: medCol });
+    } else g.seg(back ? near(o) : o, far(o), { color: medCol });
     for (const l of lv) for (const s of [1, -1]) { const p = at(l.v * s); g.seg(near(p), far(p), { color: one || l.color }); }
   };
 }
