@@ -243,7 +243,8 @@ label.chk input { width: 20px; height: 20px; accent-color: var(--black); }
 .dtabs button.on { border-bottom-color: var(--black); font-weight: 600; }
 
 /* ---------- Dialog pengaturan gambar (foto 2) ---------- */
-.ds-box .ds-body { min-height: 300px; }
+.ds-box .ds-body { min-height: min(300px, 40vh); flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.ds-box { overflow: hidden !important; }
 .frow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; font-size: 15px; }
 .frow > span { min-width: 110px; }
 .fctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
@@ -402,3 +403,29 @@ body:not(.replaying) #tradePanel { display: none; }
 #symbolBtn .w-cur { font-size: 15px; font-weight: 700; }
 #symbolBtn .w-side { font-size: 11px; color: var(--muted); opacity: .55; }
 #tfWheel .tw-i small { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+
+/* ---------- Pengaturan Peralatan Tren (Statistik, level, visibilitas) ---------- */
+.fctl.left { justify-content: flex-start; }
+.selbtn { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); padding: 8px 12px; font-size: 14px; cursor: pointer; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu label.mi.chk { margin: 0; font-size: 14px; }
+.lvlist { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.lvrow { display: flex; align-items: center; gap: 8px; }
+.lvrow input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--black); flex: none; }
+.lvrow input[type=number] { width: 84px; }
+.lvrow .swatch { width: 36px; height: 32px; }
+.lvrow select { flex: 1; min-width: 0; }
+.ds-body input[type=range][data-f=fillAlpha] { width: 120px; accent-color: #2962ff; }
+.ds-body .pv { font-size: 13px; min-width: 38px; text-align: right; }
+.ds-body .frow .fctl input[data-pp], .ds-body .frow .fctl input[data-pb], .ds-body .frow .fctl input[data-choff] { width: 110px; }
+.vislist { display: flex; flex-direction: column; gap: 4px; }
+.visrow { display: grid; grid-template-columns: 96px 52px 1fr 52px; align-items: center; gap: 8px; }
+.visrow label.chk { margin: 8px 0; font-size: 14px; }
+.visrow input[type=number] { width: 100%; padding: 6px 4px; text-align: center; }
+.dual { position: relative; height: 28px; }
+.dual::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--soft); }
+.dual i { position: absolute; top: 12px; height: 4px; border-radius: 2px; background: #2962ff; }
+.dual input[type=range] { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none; height: 28px; }
+.dual input[type=range]::-webkit-slider-runnable-track { background: transparent; height: 28px; }
+.dual input[type=range]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 20px; height: 20px; margin-top: 4px; border-radius: 50%; background: #fff; border: 2px solid #2962ff; cursor: pointer; }
+.dual input[type=range]::-moz-range-thumb { pointer-events: auto; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #2962ff; cursor: pointer; }
+.dual input[type=range]::-moz-range-track { background: transparent; }

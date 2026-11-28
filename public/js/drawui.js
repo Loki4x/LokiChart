@@ -1,5 +1,5 @@
 // Toolbar mengambang untuk gambar terpilih + dialog pengaturan gambar (Corak / Teks / Koordinat / Visibilitas)
-import { TOOLS, opt, defaultLevels, rgba } from './tools.js';
+import { TOOLS, opt, defaultLevels, rgba, CH_LV, PF_LV, levelsOf, STAT_ITEMS, statSet, VIS_UNITS, visEntry } from './tools.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -170,9 +170,9 @@ export function initDrawUI(ctx) {
   function templateMenu(anchor, d, after) {
     const st = ctx.state; st.templates ||= {};
     const list = st.templates[d.tool] || [];
-    openPop(anchor, `<button class="mi" data-v="save">Simpan sebagai…</button>
-      <button class="mi" data-v="default">Jadikan default</button>
-      <button class="mi" data-v="reset">Reset ke pengaturan awal</button>
+    openPop(anchor, `<button class="mi" data-v="save">Simpan Sebagai…</button>
+      <button class="mi" data-v="reset">Terapkan Pengaturan Awal</button>
+      <button class="mi" data-v="default">Jadikan default untuk gambar baru</button>
       ${list.length ? '<div class="mh">Template tersimpan</div>' : ''}
       ${list.map((t, k) => `<button class="mi" data-v="apply" data-k="${k}">${esc(t.name)}<span class="x" data-del="${k}">✕</span></button>`).join('')}`, ev => {
       if (ev.type !== 'click') return;
@@ -194,12 +194,30 @@ export function initDrawUI(ctx) {
     });
   }
 
-  // ---------- Dialog pengaturan (foto 2) ----------
+  // ---------- Dialog pengaturan (seperti TradingView) ----------
   const dlg = $('#drawSettings');
   let orig = null, cur = null, tab = 'corak';
+  const PF_IDS = ['pitchfork', 'schiff', 'modschiff', 'insidepf'];
+  const ALL_TABS = ['corak', 'teks', 'koordinat', 'visibilitas'];
+  const TAB_NAMES = { corak: 'Corak', teks: 'Teks', koordinat: 'Koordinat', visibilitas: 'Visibilitas' };
+  // isi dialog per jenis alat (mengikuti video Peralatan Tren)
+  function specOf(id) {
+    const t = TOOLS[id];
+    if (PF_IDS.includes(id)) return { kind: 'pf', tabs: ['corak', 'koordinat', 'visibilitas'] };
+    if (id === 'parallel') return { kind: 'channel', tabs: ALL_TABS };
+    if (id === 'flattop' || id === 'disjoint') return { kind: 'flat', tabs: ['corak', 'teks', 'visibilitas'] };
+    if (id === 'hline' || id === 'hray') return { kind: 'hline', tabs: ALL_TABS };
+    if (id === 'vline') return { kind: 'vline', tabs: ALL_TABS };
+    if (id === 'crossline') return { kind: 'cross', tabs: ['corak', 'koordinat', 'visibilitas'] };
+    if (t.angleTool) return { kind: 'angle', tabs: ['corak', 'koordinat', 'visibilitas'] };
+    if (t.line) return { kind: 'line', tabs: ALL_TABS };
+    return { kind: 'generic', tabs: ALL_TABS };
+  }
   function openSettings(d, startTab = 'corak') {
     const c = ctx.chart();
-    orig = clone(d); cur = d; tab = startTab;
+    orig = clone(d); cur = d;
+    const tabs = specOf(d.tool).tabs;
+    tab = tabs.includes(startTab) ? startTab : tabs[0];
     c.snapshot();
     renderSettings();
     dlg.classList.remove('hidden');
@@ -207,105 +225,224 @@ export function initDrawUI(ctx) {
   function swatch(key, color, alpha) { return `<button class="swatch" data-sw="${key}" style="--c:${color};--a:${alpha ?? 1}"><i></i></button>`; }
   function sel(key, value, options) { return `<select data-f="${key}">${options.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
   function chk(key, on, label) { return `<label class="chk"><input type="checkbox" data-f="${key}" ${on ? 'checked' : ''}> ${label}</label>`; }
+  const row = (label, ctl) => `<div class="frow"><span>${label}</span><div class="fctl">${ctl}</div></div>`;
+  const lineRow = (d, label = 'Garis') => row(label, `${swatch('line', d.style.color, d.style.alpha)}${sel('dash', dashKey(d.style.dash), DASHES.map(([k, , n]) => [k, n]))}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}`);
+  const EXT_OPTS = [['none', 'Jangan perpanjang'], ['left', 'Perpanjang ke kiri'], ['right', 'Perpanjang ke kanan'], ['both', 'Perpanjang ke dua arah']];
+  const extRow = d => row('Perpanjang', sel('extend', opt(d, 'extend'), EXT_OPTS));
+  const fillRow = (d, extra = '') => {
+    const fc = d.style.fill || rgba(d.style.color, 0.15);
+    return `<div class="frow"><span>${chk('fillOn', d.style.fillOn !== false, 'Latar')}</span><div class="fctl">${extra || swatch('fill', fc.startsWith('rgba') ? d.style.color : fc, d.style.fill ? undefined : 0.15)}</div></div>`;
+  };
+  function statsLabel(d) {
+    const st = statSet(d);
+    if (!st.size) return 'Tersembunyi';
+    const names = STAT_ITEMS.filter(([k]) => st.has(k)).map(x => x[1]);
+    return names.length <= 2 ? names.join(', ') : `${names.length} dipilih`;
+  }
+  const statsBlock = d => `<div class="fsec">INFO</div>
+    ${row('Statistik', `<button class="selbtn" data-x="stats">${esc(statsLabel(d))} ▾</button>`)}
+    ${row('Posisi statistik', sel('statsPos', opt(d, 'statsPos'), [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']]))}
+    ${chk('alwaysStats', opt(d, 'alwaysStats'), 'Selalu tampilkan statistik')}`;
+  function levelRows(d, def, withDash) {
+    const lv = levelsOf(d, def);
+    return `<div class="lvlist">${lv.map((l, k) => `<div class="lvrow"><input type="checkbox" data-lv-on="${k}" ${l.on ? 'checked' : ''}>
+      <input type="number" step="any" inputmode="decimal" data-lv-v="${k}" value="${l.v}">${swatch('lv' + k, l.color || d.style.color)}
+      ${withDash ? `<select data-lv-dash="${k}">${DASHES.map(([dk, , n]) => `<option value="${dk}" ${dashKey(l.dash) === dk ? 'selected' : ''}>${n}</option>`).join('')}</select>` : ''}</div>`).join('')}</div>`;
+  }
+  const defLevels = d => d.tool === 'parallel' ? CH_LV : PF_IDS.includes(d.tool) ? PF_LV : defaultLevels(TOOLS[d.tool].fib);
+
+  function corakBody(d, kind) {
+    const t = TOOLS[d.tool];
+    switch (kind) {
+      case 'line':
+        return lineRow(d) + row('Ujung garis', sel('leftEnd', opt(d, 'leftEnd'), [['normal', 'Kiri: biasa'], ['arrow', 'Kiri: panah']]) + sel('rightEnd', opt(d, 'rightEnd'), [['normal', 'Kanan: biasa'], ['arrow', 'Kanan: panah']]))
+          + extRow(d) + chk('middle', opt(d, 'middle'), 'Titik tengah') + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga') + statsBlock(d);
+      case 'angle':
+        return lineRow(d) + extRow(d) + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga') + statsBlock(d);
+      case 'hline':
+        return lineRow(d) + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga');
+      case 'vline':
+        return lineRow(d) + chk('timeLabel', opt(d, 'timeLabel'), 'Label waktu');
+      case 'cross':
+        return lineRow(d) + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga') + chk('timeLabel', opt(d, 'timeLabel'), 'Label waktu');
+      case 'channel':
+        return levelRows(d, CH_LV, true) + extRow(d) + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga') + fillRow(d);
+      case 'flat':
+        return lineRow(d) + extRow(d) + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga') + fillRow(d);
+      case 'pf': {
+        const one = opt(d, 'oneColor'), fa = Math.round(opt(d, 'fillAlpha') * 100);
+        return chk('extendLines', opt(d, 'extendLines'), 'Perpanjang garis')
+          + row('Median', `${swatch('median', opt(d, 'medianColor'))}${sel('dash', dashKey(d.style.dash), DASHES.map(([k, , n]) => [k, n]))}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}`)
+          + levelRows(d, PF_LV, false)
+          + `<div class="frow"><span>${chk('oneColor', one, 'Gunakan satu warna')}</span><div class="fctl">${swatch('one', d.opt?.oneColorVal || d.style.color)}</div></div>`
+          + fillRow(d, `<input type="range" min="0" max="100" value="${fa}" data-f="fillAlpha"><b class="pv">${fa}%</b>`)
+          + row('Corak', sel('pfkind', d.tool, [['pitchfork', 'Original'], ['schiff', 'Schiff'], ['modschiff', 'Schiff Termodifikasi'], ['insidepf', 'Di Dalam']]));
+      }
+      default: {
+        let body = lineRow(d);
+        if (t.fib) body += row('Perpanjang', sel('extend', d.opt?.extend || (d.extend ? 'right' : 'none'), EXT_OPTS));
+        if (FILL_TOOLS.includes(d.tool)) body += fillRow(d);
+        if (t.fib) {
+          const lv = d.opt?.levels || defaultLevels(t.fib);
+          body += chk('labels', d.opt?.labels !== false, 'Tampilkan label level') + `<div class="fsec">LEVEL</div><div class="levels">${lv.map((l, k) =>
+            `<div class="lvl"><input type="checkbox" data-lv-on="${k}" ${l.on ? 'checked' : ''}><input type="number" step="any" inputmode="decimal" data-lv-v="${k}" value="${l.v}">${swatch('lv' + k, l.color)}</div>`).join('')}</div>`;
+        }
+        return body;
+      }
+    }
+  }
+  function teksBody(d, kind) {
+    const t = TOOLS[d.tool], ts = d.textStyle || {};
+    let body = `<div class="frow"><div class="fctl left">${swatch('text', ts.color || d.style.color)}${sel('tsize', ts.size || 13, [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40].map(v => [v, v]))}
+        <button class="tbtn ${ts.bold ? 'on' : ''}" data-tb="bold"><b>B</b></button><button class="tbtn ${ts.italic ? 'on' : ''}" data-tb="italic"><i>I</i></button></div></div>
+      <textarea data-f="text" rows="3" placeholder="Tambahkan teks">${esc(d.text || '')}</textarea>`;
+    if (!t.needsText) {
+      const defH = kind === 'vline' ? 'right' : 'center';
+      body += row('Penjajaran teks', sel('valign', ts.valign || 'top', [['top', 'Atas'], ['middle', 'Tengah'], ['bottom', 'Bawah']]) + sel('halign', ts.halign || defH, [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']]));
+      if (kind === 'vline') body += row('Orientasi teks', sel('orient', ts.orient || 'horizontal', [['horizontal', 'Horizontal'], ['vertical', 'Vertikal']]));
+    }
+    return body;
+  }
+  function koordinatBody(d, kind) {
+    const c = ctx.chart(), t = TOOLS[d.tool];
+    if (t.freehand) return '<p class="note">Koordinat tidak tersedia untuk gambar bebas.</p>';
+    const bar = p => Math.round(c.tToI(p.t));
+    const price = (k, p) => `<input type="number" step="any" inputmode="decimal" data-pp="${k}" value="${+p.p.toFixed(c.digits)}" title="Harga">`;
+    const barIn = (k, p) => `<input type="number" step="1" inputmode="numeric" data-pb="${k}" value="${bar(p)}" title="Bar">`;
+    let pts = d.points.map((p, k) => [k, p]);
+    let extra = '';
+    if (kind === 'channel' && d.points[2]) {
+      pts = pts.slice(0, 2);
+      extra = row('Offset harga', `<input type="number" step="any" inputmode="decimal" data-choff value="${+channelOffset(d).toFixed(c.digits)}">`);
+    }
+    return pts.map(([k, p]) => {
+      if (kind === 'hline') return row(`#${k + 1} (Harga)`, price(k, p));
+      if (kind === 'vline') return row(`#${k + 1} (Bar)`, barIn(k, p));
+      return row(`#${k + 1} (Harga, bar)`, price(k, p) + barIn(k, p));
+    }).join('') + extra;
+  }
+  // selisih harga antara titik ke-3 dan garis #1–#2 pada bar titik ke-3
+  function channelOffset(d) {
+    const c = ctx.chart(), [a, b, e] = d.points;
+    const ia = c.tToI(a.t), ib = c.tToI(b.t), ie = c.tToI(e.t);
+    const base = ib === ia ? a.p : a.p + (b.p - a.p) * (ie - ia) / (ib - ia);
+    return e.p - base;
+  }
+  function visBody(d) {
+    return `<div class="vislist">${VIS_UNITS.map(([u, n, max]) => {
+      const v = visEntry(d.vis, u);
+      return `<div class="visrow" data-u="${u}"><label class="chk"><input type="checkbox" data-vu-on="${u}" ${v.on ? 'checked' : ''}> ${n}</label>
+        <input type="number" min="1" max="${max}" data-vu-min="${u}" value="${v.min}">
+        <div class="dual"><i style="left:${(v.min - 1) / (max - 1) * 100}%;right:${100 - (v.max - 1) / (max - 1) * 100}%"></i>
+          <input type="range" min="1" max="${max}" data-vu-lo="${u}" value="${v.min}"><input type="range" min="1" max="${max}" data-vu-hi="${u}" value="${v.max}"></div>
+        <input type="number" min="1" max="${max}" data-vu-max="${u}" value="${v.max}"></div>`;
+    }).join('')}</div>`;
+  }
 
   function renderSettings() {
-    const d = cur, t = TOOLS[d.tool], c = ctx.chart();
-    const tabs = [['corak', 'Corak'], ['teks', 'Teks'], ['koordinat', 'Koordinat'], ['visibilitas', 'Visibilitas']];
-    let body = '';
-    if (tab === 'corak') {
-      body += `<div class="frow"><span>Garis</span><div class="fctl">${swatch('line', d.style.color, d.style.alpha)}
-        ${sel('dash', dashKey(d.style.dash), DASHES.map(([k, , n]) => [k, n]))}
-        ${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}</div></div>`;
-      if (t.line) {
-        body += `<div class="frow"><span>Ujung garis</span><div class="fctl">${sel('leftEnd', opt(d, 'leftEnd'), [['normal', 'Kiri: biasa'], ['arrow', 'Kiri: panah']])}${sel('rightEnd', opt(d, 'rightEnd'), [['normal', 'Kanan: biasa'], ['arrow', 'Kanan: panah']])}</div></div>`;
-      }
-      if (t.line || t.fib) body += `<div class="frow"><span>Perpanjang</span><div class="fctl">${sel('extend', t.line ? opt(d, 'extend') : (d.opt?.extend || (d.extend ? 'right' : 'none')), [['none', 'Jangan perpanjang'], ['left', 'Perpanjang ke kiri'], ['right', 'Perpanjang ke kanan'], ['both', 'Perpanjang ke dua arah']])}</div></div>`;
-      if (t.line) {
-        body += chk('middle', opt(d, 'middle'), 'Titik tengah') + chk('priceLabels', opt(d, 'priceLabels'), 'Label harga');
-        body += `<div class="fsec">INFO</div>
-          <div class="frow"><span>Statistik</span><div class="fctl">${sel('stats', opt(d, 'stats'), [['hidden', 'Tersembunyi'], ['compact', 'Ringkas'], ['values', 'Nilai'], ['full', 'Lengkap']])}</div></div>
-          <div class="frow"><span>Posisi statistik</span><div class="fctl">${sel('statsPos', opt(d, 'statsPos'), [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']])}</div></div>
-          ${chk('alwaysStats', opt(d, 'alwaysStats'), 'Selalu tampilkan statistik')}`;
-      }
-      if (FILL_TOOLS.includes(d.tool)) {
-        const fc = d.style.fill || rgba(d.style.color, 0.15);
-        body += `<div class="frow"><span>${chk('fillOn', d.style.fillOn !== false, 'Latar belakang')}</span><div class="fctl">${swatch('fill', fc.startsWith('rgba') ? d.style.color : fc, d.style.fill ? undefined : 0.15)}</div></div>`;
-      }
-      if (t.fib) {
-        const lv = d.opt?.levels || defaultLevels(t.fib);
-        body += chk('labels', d.opt?.labels !== false, 'Tampilkan label level') + `<div class="fsec">LEVEL</div><div class="levels">${lv.map((l, k) =>
-          `<div class="lvl"><input type="checkbox" data-lv-on="${k}" ${l.on ? 'checked' : ''}><input type="number" step="any" inputmode="decimal" data-lv-v="${k}" value="${l.v}">${swatch('lv' + k, l.color)}</div>`).join('')}</div>`;
-      }
-    } else if (tab === 'teks') {
-      const ts = d.textStyle || {};
-      body += `<textarea data-f="text" rows="3" placeholder="Tambahkan teks">${esc(d.text || '')}</textarea>
-        <div class="frow"><span>Warna & ukuran</span><div class="fctl">${swatch('text', ts.color || d.style.color)}${sel('tsize', ts.size || 13, [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32].map(v => [v, v]))}
-          <button class="tbtn ${ts.bold ? 'on' : ''}" data-tb="bold"><b>B</b></button><button class="tbtn ${ts.italic ? 'on' : ''}" data-tb="italic"><i>I</i></button></div></div>`;
-      if (!t.needsText) body += `<div class="frow"><span>Posisi teks</span><div class="fctl">${sel('valign', ts.valign || 'top', [['top', 'Atas'], ['middle', 'Tengah'], ['bottom', 'Bawah']])}${sel('halign', ts.halign || 'center', [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']])}</div></div>`;
-    } else if (tab === 'koordinat') {
-      const pts = t.freehand ? [] : d.points;
-      body += pts.map((p, k) => {
-        const dt = new Date(p.t), loc = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        return `<div class="fsec">TITIK #${k + 1}</div><div class="frow"><span>Harga</span><div class="fctl"><input type="number" step="any" inputmode="decimal" data-pp="${k}" value="${+p.p.toFixed(c.digits)}"></div></div>
-          <div class="frow"><span>Waktu</span><div class="fctl"><input type="datetime-local" data-pt="${k}" value="${loc}"></div></div>`;
-      }).join('') || '<p class="note">Koordinat tidak tersedia untuk gambar bebas.</p>';
-    } else {
-      const v = d.vis || {};
-      body += `<p class="note">Tampilkan gambar ini pada timeframe:</p>` + [['minutes', 'Menit'], ['hours', 'Jam'], ['days', 'Hari'], ['weeks', 'Minggu & bulan']].map(([k, n]) => chk('vis_' + k, v[k] !== false, n)).join('');
-    }
+    const d = cur, t = TOOLS[d.tool], sp = specOf(d.tool);
+    if (!sp.tabs.includes(tab)) tab = sp.tabs[0];
+    const body = tab === 'corak' ? corakBody(d, sp.kind) : tab === 'teks' ? teksBody(d, sp.kind) : tab === 'koordinat' ? koordinatBody(d, sp.kind) : visBody(d);
+    const scroll = dlg.querySelector('.ds-body')?.scrollTop || 0;
     dlg.querySelector('.ds-box').innerHTML = `
       <div class="panel-head"><h2><span>${esc(d.name || t.name)}</span> <button class="icon-btn sm" data-x="rename" title="Ganti nama">${icon(IC.edit)}</button></h2><button class="icon-btn" data-x="cancel" title="Tutup">${icon(IC.close)}</button></div>
-      <div class="dtabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="dtabs">${sp.tabs.map(k => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${TAB_NAMES[k]}</button>`).join('')}</div>
       <div class="ds-body">${body}</div>
       <div class="ds-foot"><button class="ghost" data-x="tpl">Template ▾</button><span class="spacer"></span><button class="ghost" data-x="cancel">Batal</button><button class="primary" data-x="ok">Ok</button></div>`;
+    dlg.querySelector('.ds-body').scrollTop = scroll;
   }
   function live(fn) { fn(cur); ctx.chart().invalidate(); }
   dlg.addEventListener('click', e => {
     if (e.target === dlg) return finish(false);
-    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; return renderSettings(); }
-    const x = e.target.closest('[data-x]')?.dataset.x;
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; dlg.querySelector('.ds-body').scrollTop = 0; return renderSettings(); }
+    const xb = e.target.closest('[data-x]'), x = xb?.dataset.x;
     if (x === 'cancel') return finish(false);
     if (x === 'ok') return finish(true);
     if (x === 'rename') { const n = prompt('Nama gambar:', cur.name || TOOLS[cur.tool].name); if (n != null) { live(d => { d.name = n || undefined; }); renderSettings(); } return; }
-    if (x === 'tpl') return templateMenu(e.target.closest('[data-x]'), cur, renderSettings);
+    if (x === 'tpl') return templateMenu(xb, cur, renderSettings);
+    if (x === 'stats') {
+      const st = statSet(cur);
+      return openPop(xb, STAT_ITEMS.map(([k, n]) => `<label class="mi chk"><input type="checkbox" data-st="${k}" ${st.has(k) ? 'checked' : ''}> ${n}</label>`).join(''), ev => {
+        if (ev.type !== 'input' || !ev.target.matches('[data-st]')) return;
+        live(d => { d.opt ||= {}; d.opt.statItems = [...popover.querySelectorAll('[data-st]')].filter(i => i.checked).map(i => i.dataset.st); delete d.opt.stats; });
+        xb.textContent = statsLabel(cur) + ' ▾';
+      });
+    }
     const bold = e.target.closest('[data-tb]');
     if (bold) { live(d => { d.textStyle = { ...(d.textStyle || {}), [bold.dataset.tb]: !d.textStyle?.[bold.dataset.tb] }; }); return renderSettings(); }
     const sw = e.target.closest('[data-sw]');
     if (sw) {
       const k = sw.dataset.sw;
-      const curCol = k === 'line' ? cur.style.color : k === 'text' ? (cur.textStyle?.color || cur.style.color) : k === 'fill' ? (cur.style.fill || cur.style.color) : (cur.opt?.levels || defaultLevels(TOOLS[cur.tool].fib))[+k.slice(2)].color;
+      const lvAt = d => { d.opt ||= {}; d.opt.levels ||= clone(defLevels(d)); return d.opt.levels[+k.slice(2)]; };
+      const curCol = k === 'line' ? cur.style.color : k === 'text' ? (cur.textStyle?.color || cur.style.color) : k === 'fill' ? (cur.style.fill || cur.style.color)
+        : k === 'median' ? opt(cur, 'medianColor') : k === 'one' ? (cur.opt?.oneColorVal || cur.style.color) : (levelsOf(cur, defLevels(cur))[+k.slice(2)].color || cur.style.color);
       colorPop(sw, curCol, k === 'line' ? (cur.style.alpha ?? 1) : null, v => {
         live(d => {
+          d.opt ||= {};
           if (k === 'line') { if (v.color) d.style.color = v.color; if (v.alpha != null) d.style.alpha = v.alpha; }
           else if (k === 'text') d.textStyle = { ...(d.textStyle || {}), color: v.color };
           else if (k === 'fill') { d.style.fill = rgba(v.color, 0.2); d.style.fillOn = true; }
-          else { d.opt ||= {}; d.opt.levels ||= defaultLevels(TOOLS[d.tool].fib); d.opt.levels[+k.slice(2)].color = v.color; }
+          else if (k === 'median') d.opt.medianColor = v.color;
+          else if (k === 'one') { d.opt.oneColorVal = v.color; d.opt.oneColor = true; }
+          else lvAt(d).color = v.color;
         });
         renderSettings();
       });
     }
   });
-  dlg.addEventListener('input', e => onField(e.target));
-  dlg.addEventListener('change', e => onField(e.target));
-  function onField(el) {
-    const f = el.dataset.f;
+  dlg.addEventListener('input', e => onField(e.target, e.type));
+  dlg.addEventListener('change', e => onField(e.target, e.type));
+  function onField(el, type) {
+    const f = el.dataset.f, c = ctx.chart();
+    if (el.dataset.vuOn || el.dataset.vuMin || el.dataset.vuMax || el.dataset.vuLo || el.dataset.vuHi) return onVis(el, type);
+    if (f === 'pfkind') {
+      if (type !== 'change') return;
+      live(d => { if (!d.name || d.name === TOOLS[d.tool].name) delete d.name; d.tool = el.value; });
+      return renderSettings();
+    }
     live(d => {
       d.opt ||= {};
       if (f === 'dash') d.style.dash = DASHES.find(q => q[0] === el.value)[1];
       else if (f === 'width') d.style.width = +el.value;
       else if (['leftEnd', 'rightEnd', 'extend', 'stats', 'statsPos'].includes(f)) d.opt[f] = el.value;
-      else if (['middle', 'priceLabels', 'alwaysStats', 'labels'].includes(f)) d.opt[f] = el.checked;
+      else if (['middle', 'priceLabels', 'timeLabel', 'alwaysStats', 'labels', 'extendLines', 'oneColor'].includes(f)) d.opt[f] = el.checked;
+      else if (f === 'fillAlpha') { d.opt.fillAlpha = el.value / 100; d.style.fillOn = true; const b = el.nextElementSibling; if (b) b.textContent = el.value + '%'; }
       else if (f === 'fillOn') d.style.fillOn = el.checked;
       else if (f === 'text') d.text = el.value;
       else if (f === 'tsize') d.textStyle = { ...(d.textStyle || {}), size: +el.value };
-      else if (f === 'valign' || f === 'halign') d.textStyle = { ...(d.textStyle || {}), [f]: el.value };
-      else if (f?.startsWith('vis_')) { d.vis = { ...(d.vis || {}), [f.slice(4)]: el.checked }; }
-      else if (el.dataset.lvOn != null || el.dataset.lvV != null) {
-        d.opt.levels ||= defaultLevels(TOOLS[d.tool].fib);
+      else if (['valign', 'halign', 'orient'].includes(f)) d.textStyle = { ...(d.textStyle || {}), [f]: el.value };
+      else if (el.dataset.lvOn != null || el.dataset.lvV != null || el.dataset.lvDash != null) {
+        d.opt.levels ||= clone(defLevels(d));
         if (el.dataset.lvOn != null) d.opt.levels[+el.dataset.lvOn].on = el.checked;
+        else if (el.dataset.lvDash != null) d.opt.levels[+el.dataset.lvDash].dash = DASHES.find(q => q[0] === el.value)[1];
         else { const v = parseFloat(el.value); if (isFinite(v)) d.opt.levels[+el.dataset.lvV].v = v; }
       } else if (el.dataset.pp != null) { const v = parseFloat(el.value); if (isFinite(v)) d.points[+el.dataset.pp].p = v; }
-      else if (el.dataset.pt != null && el.value) { const t = new Date(el.value).getTime(); if (isFinite(t)) d.points[+el.dataset.pt].t = t; }
+      else if (el.dataset.pb != null) { const v = parseInt(el.value, 10); if (isFinite(v)) d.points[+el.dataset.pb].t = c.iToT(v); }
+      else if (el.dataset.choff != null) { const v = parseFloat(el.value); if (isFinite(v)) d.points[2].p += v - channelOffset(d); }
+    });
+  }
+  // baris visibilitas: centang + angka min + slider ganda + angka maks
+  function onVis(el, type) {
+    const u = el.dataset.vuOn || el.dataset.vuMin || el.dataset.vuMax || el.dataset.vuLo || el.dataset.vuHi;
+    const max = VIS_UNITS.find(x => x[0] === u)[2];
+    const rowEl = el.closest('.visrow');
+    const q = s => rowEl.querySelector(s);
+    live(d => {
+      d.vis ||= {};
+      const v = visEntry(d.vis, u);
+      if (el.dataset.vuOn) v.on = el.checked;
+      else {
+        const n = Math.max(1, Math.min(max, parseInt(el.value, 10) || 1));
+        if (el.dataset.vuMin || el.dataset.vuLo) { v.min = n; if (v.max < n) v.max = n; }
+        else { v.max = n; if (v.min > n) v.min = n; }
+        if (type === 'change' || el.type === 'range') {
+          q('[data-vu-min]').value = v.min; q('[data-vu-max]').value = v.max;
+          q('[data-vu-lo]').value = v.min; q('[data-vu-hi]').value = v.max;
+          const bar = q('.dual i'); bar.style.left = (v.min - 1) / (max - 1) * 100 + '%'; bar.style.right = 100 - (v.max - 1) / (max - 1) * 100 + '%';
+        }
+      }
+      // simpan semua satuan dalam format baru agar format lama tidak tercampur
+      d.vis = Object.fromEntries(VIS_UNITS.map(([k]) => [k, k === u ? v : visEntry(d.vis, k)]));
     });
   }
   function finish(ok) {

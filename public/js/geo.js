@@ -74,6 +74,7 @@ export function render(ctx, geo, selected) {
         ctx.fillStyle = p.bg; roundRect(ctx, x0, y0, w + 10, h, 4); ctx.fill();
       }
       ctx.fillStyle = p.color || st.color;
+      if (p.rot) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillText(p.s, 0, 0); ctx.restore(); continue; }
       ctx.fillText(p.s, p.x, p.y + (p.base === 'top' ? 3 : p.base === 'bottom' ? -3 : 0));
     }
   }

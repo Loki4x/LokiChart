@@ -142,6 +142,69 @@ export const UTILITIES = [
   { id: 'zoomout', name: 'Perkecil', icon: 'M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21L15 15 M7 10H13', kind: 'action' },
 ];
 
+// ---------- Level kanal paralel & pitchfork ----------
+export const CH_LV = [
+  { v: -0.25, on: false }, { v: 0, on: true }, { v: 0.25, on: false }, { v: 0.5, on: true, dash: [5, 5] },
+  { v: 0.75, on: false }, { v: 1, on: true }, { v: 1.25, on: false },
+];
+export const PF_LV = [
+  { v: 0.25, on: false, color: '#ffb74d' }, { v: 0.382, on: false, color: '#81c784' }, { v: 0.5, on: true, color: '#089981' },
+  { v: 0.618, on: false, color: '#089981' }, { v: 0.75, on: false, color: '#00bcd4' }, { v: 1, on: true, color: '#2962ff' },
+  { v: 1.5, on: false, color: '#9c27b0' }, { v: 1.75, on: false, color: '#e91e63' }, { v: 2, on: false, color: '#f06292' },
+];
+export const levelsOf = (d, def) => d.opt?.levels || def.map(l => ({ ...l }));
+const chOffset = (a, b, c3) => { const t = b.x !== a.x ? (c3.x - a.x) / (b.x - a.x) : 0; return c3.y - (a.y + (b.y - a.y) * t); };
+function extSeg(s, e, ext) {
+  const dv = dir(s, e); if (!dv) return [s, e];
+  return [ext === 'left' || ext === 'both' ? { x: s.x - dv.x * 1e5, y: s.y - dv.y * 1e5 } : s, ext === 'right' || ext === 'both' ? { x: e.x + dv.x * 1e5, y: e.y + dv.y * 1e5 } : e];
+}
+// dua garis (Puncak/Dasar Datar, Kanal Disjoin) + latar + label harga
+function twoLines(g, [a, b], [a2, b2], d, c) {
+  const ext = opt(d, 'extend');
+  const [s1, e1] = extSeg(a, b, ext), [s2, e2] = extSeg(a2, b2, ext);
+  g.area([s1, e1, e2, s2], fillOf(d, 0.1));
+  g.seg(s1, e1).seg(s2, e2);
+  if (opt(d, 'priceLabels')) [a, b, a2, b2].forEach((p, k) => g.text(p.x + (k % 2 ? 6 : -6), p.y, c.fmt(p.p), { align: k % 2 ? 'left' : 'right', color: '#fff', bg: d.style.color, font: '11px system-ui' }));
+}
+
+// ---------- Statistik garis (pilihan ganda seperti TradingView) ----------
+export const STAT_ITEMS = [
+  ['price', 'Rentang harga'], ['pct', 'Perubahan persen'], ['pips', 'Perubahan dalam pip'], ['bars', 'Rentang bar'],
+  ['time', 'Rentang tanggal/waktu'], ['dist', 'Jarak'], ['angle', 'Sudut'],
+];
+const STAT_MODE = { hidden: [], compact: ['price', 'pct'], values: ['price', 'pct', 'bars', 'time'], full: STAT_ITEMS.map(x => x[0]) };
+export function statSet(d) {
+  const it = d.opt?.statItems;
+  if (it) return new Set(it);
+  return new Set(STAT_MODE[opt(d, 'stats')] || []);
+}
+
+// ---------- Visibilitas per satuan timeframe ----------
+export const VIS_UNITS = [['seconds', 'Detik', 59], ['minutes', 'Menit', 59], ['hours', 'Jam', 24], ['days', 'Hari', 366], ['weeks', 'Minggu', 52], ['months', 'Bulan', 12]];
+export function tfUnit(ms) {
+  const s = ms / 1000;
+  if (s < 60) return ['seconds', s];
+  if (s < 3600) return ['minutes', s / 60];
+  if (s < 86400) return ['hours', s / 3600];
+  if (s < 604800) return ['days', s / 86400];
+  if (s < 28 * 86400) return ['weeks', s / 604800];
+  return ['months', Math.max(1, Math.round(s / (30 * 86400)))];
+}
+// mendukung format lama { minutes: false, ... } dan baru { minutes: { on, min, max } }
+export function visEntry(vis, u) {
+  let v = vis?.[u];
+  if (v === undefined && u === 'months') v = vis?.weeks;
+  if (v === undefined && u === 'seconds') v = vis?.minutes;
+  const max = VIS_UNITS.find(x => x[0] === u)[2];
+  if (v == null || typeof v === 'boolean') return { on: v !== false, min: 1, max };
+  return { on: v.on !== false, min: v.min ?? 1, max: v.max ?? max };
+}
+export function visAllows(vis, ms) {
+  if (!vis) return true;
+  const [u, n] = tfUnit(ms), v = visEntry(vis, u);
+  return v.on && n >= v.min - 1e-9 && n <= v.max + 1e-9;
+}
+
 export const TOOLS = {
   // ===================== PERALATAN TREN =====================
   trendline: { name: 'Garis Tren', cat: 'tren', n: 2, icon: I.trend, line: true, build: lineTool },
@@ -149,9 +212,11 @@ export const TOOLS = {
   infoline: { name: 'Garis Info', cat: 'tren', n: 2, icon: I.info, line: true, defOpt: { stats: 'full', alwaysStats: true }, build: lineTool },
   extended: { name: 'Garis Perpanjangan', cat: 'tren', n: 2, icon: I.ext, line: true, defOpt: { extend: 'both' }, build: lineTool },
   trendangle: {
-    name: 'Sudut Tren', cat: 'tren', n: 2, icon: I.angle,
-    build(g, [a, b]) {
-      g.seg(a, b);
+    name: 'Sudut Tren', cat: 'tren', n: 2, icon: I.angle, angleTool: true,
+    build(g, P, d, c) {
+      const [a, b] = P;
+      if (!b) return;
+      lineTool(g, P, d, c);
       const len = Math.max(30, Math.hypot(b.x - a.x, b.y - a.y) * 0.4);
       g.seg(a, { x: a.x + len * Math.sign(b.x - a.x || 1), y: a.y }, { dash: [4, 4] });
       const ang = Math.atan2(b.y - a.y, b.x - a.x);
@@ -161,25 +226,25 @@ export const TOOLS = {
       g.text(a.x + len * 0.7 * Math.sign(b.x - a.x || 1), a.y - 10, `${deg.toFixed(1)}°`, { font: '11px system-ui' });
     },
   },
-  hline: {
-    name: 'Garis Horizontal', cat: 'tren', n: 1, icon: I.hline,
-    build(g, [a], d, c) { g.hline(a.y); g.text(c.plot.w - 6, a.y - 9, c.fmt(a.p), { align: 'right', font: '11px system-ui' }); },
-  },
-  hray: {
-    name: 'Sinar Horizontal', cat: 'tren', n: 1, icon: I.hray,
-    build(g, [a], d, c) { g.hline(a.y, a.x); g.text(a.x + 6, a.y - 9, c.fmt(a.p), { font: '11px system-ui' }); },
-  },
-  vline: { name: 'Garis Vertikal', cat: 'tren', n: 1, icon: I.vline, build: (g, [a]) => g.vline(a.x) },
-  crossline: { name: 'Garis Persilangan', cat: 'tren', n: 1, icon: I.cross, build: (g, [a]) => g.vline(a.x).hline(a.y) },
+  hline: { name: 'Garis Horizontal', cat: 'tren', n: 1, icon: I.hline, defOpt: { priceLabels: true }, build: (g, [a]) => g.hline(a.y) },
+  hray: { name: 'Sinar Horizontal', cat: 'tren', n: 1, icon: I.hray, defOpt: { priceLabels: true }, build: (g, [a]) => g.hline(a.y, a.x) },
+  vline: { name: 'Garis Vertikal', cat: 'tren', n: 1, icon: I.vline, defOpt: { timeLabel: true }, build: (g, [a]) => g.vline(a.x) },
+  crossline: { name: 'Garis Persilangan', cat: 'tren', n: 1, icon: I.cross, defOpt: { priceLabels: true, timeLabel: true }, build: (g, [a]) => g.vline(a.x).hline(a.y) },
   parallel: {
-    name: 'Kanal Paralel', cat: 'tren', n: 3, icon: I.channel,
-    build(g, [a, b, c3], d) {
+    name: 'Kanal Paralel', cat: 'tren', n: 3, icon: I.channel, chLevels: CH_LV,
+    build(g, [a, b, c3], d, c) {
       if (!c3) return g.seg(a, b);
-      const t = b.x !== a.x ? (c3.x - a.x) / (b.x - a.x) : 0;
-      const off = c3.y - (a.y + (b.y - a.y) * t);
-      const a2 = { x: a.x, y: a.y + off }, b2 = { x: b.x, y: b.y + off };
-      g.area([a, b, b2, a2], fillOf(d, 0.1));
-      g.seg(a, b).seg(a2, b2).seg(mid(a, a2), mid(b, b2), { dash: [5, 5] });
+      const off = chOffset(a, b, c3);
+      const ext = opt(d, 'extend');
+      const L = v => extSeg({ x: a.x, y: a.y + off * v }, { x: b.x, y: b.y + off * v }, ext);
+      const lv = levelsOf(d, CH_LV);
+      const on = lv.filter(l => l.on).map(l => l.v);
+      if (on.length > 1 && d.style.fillOn !== false) {
+        const [s0, e0] = L(Math.min(...on)), [s1, e1] = L(Math.max(...on));
+        g.area([s0, e0, e1, s1], fillOf(d, 0.1));
+      }
+      lv.filter(l => l.on).forEach(l => { const [s, e] = L(l.v); g.seg(s, e, { color: l.color || d.style.color, dash: l.dash || undefined }); });
+      if (opt(d, 'priceLabels')) [a, b].forEach(p => g.text(p.x, p.y - 10, c.fmt(p.p), { align: 'center', color: '#fff', bg: d.style.color, font: '11px system-ui' }));
     },
   },
   regression: {
@@ -206,26 +271,22 @@ export const TOOLS = {
   },
   flattop: {
     name: 'Puncak/Dasar Datar', cat: 'tren', n: 3, icon: I.flat,
-    build(g, [a, b, c3], d) {
+    build(g, [a, b, c3], d, c) {
       if (!c3) return g.seg(a, b);
-      const a2 = { x: a.x, y: c3.y }, b2 = { x: b.x, y: c3.y };
-      g.area([a, b, b2, a2], fillOf(d, 0.1));
-      g.seg(a, b).seg(a2, b2);
+      twoLines(g, [a, b], [{ x: a.x, y: c3.y, p: c3.p }, { x: b.x, y: c3.y, p: c3.p }], d, c);
     },
   },
   disjoint: {
     name: 'Kanal Disjoin', cat: 'tren', n: 3, icon: I.disjoint,
-    build(g, [a, b, c3], d) {
+    build(g, [a, b, c3], d, c) {
       if (!c3) return g.seg(a, b);
-      const a2 = { x: a.x, y: c3.y }, b2 = { x: b.x, y: c3.y - (b.y - a.y) };
-      g.area([a, b, b2, a2], fillOf(d, 0.1));
-      g.seg(a, b).seg(a2, b2);
+      twoLines(g, [a, b], [{ x: a.x, y: c3.y, p: c3.p }, { x: b.x, y: c3.y - (b.y - a.y), p: c3.p - (b.p - a.p) }], d, c);
     },
   },
-  pitchfork: { name: 'Pitchfork', cat: 'tren', n: 3, icon: I.pitchfork, build: pitchfork('std') },
-  schiff: { name: 'Schiff Pitchfork', cat: 'tren', n: 3, icon: I.pitchfork, build: pitchfork('schiff') },
-  modschiff: { name: 'Pitchfork Schiff Termodifikasi', cat: 'tren', n: 3, icon: I.pitchfork, build: pitchfork('mod') },
-  insidepf: { name: 'Pitchfork Dalam', cat: 'tren', n: 3, icon: I.pitchfork, build: pitchfork('inside') },
+  pitchfork: { name: 'Pitchfork', cat: 'tren', n: 3, icon: I.pitchfork, pf: 'std', build: pitchfork('std') },
+  schiff: { name: 'Pitchfork Schiff', cat: 'tren', n: 3, icon: I.pitchfork, pf: 'schiff', build: pitchfork('schiff') },
+  modschiff: { name: 'Pitchfork Schiff Termodifikasi', cat: 'tren', n: 3, icon: I.pitchfork, pf: 'mod', build: pitchfork('mod') },
+  insidepf: { name: 'Pitchfork Dalam', cat: 'tren', n: 3, icon: I.pitchfork, pf: 'inside', build: pitchfork('inside') },
 
   // ===================== GANN & FIBONACCI =====================
   fibret: {
@@ -729,7 +790,7 @@ function ctrlThrough(a, b, m) { return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.
 
 // ---------- Alat garis generik (Garis Tren, Sinar, Garis Info, Perpanjangan, Panah) ----------
 export const opt = (d, k) => d.opt?.[k] ?? TOOLS[d.tool].defOpt?.[k] ?? OPT_DEF[k];
-const OPT_DEF = { extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
+const OPT_DEF = { timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
 function lineTool(g, P, d, c) {
   const [a, b] = P;
   if (!b) return;
@@ -746,13 +807,19 @@ function lineTool(g, P, d, c) {
     g.text(a.x, a.y + (a.y >= b.y ? 12 : -12), c.fmt(a.p), { align: 'center', color: '#fff', bg: d.style.color, font: '11px system-ui' });
     g.text(b.x, b.y + (b.y > a.y ? 12 : -12), c.fmt(b.p), { align: 'center', color: '#fff', bg: d.style.color, font: '11px system-ui' });
   }
-  const st = opt(d, 'stats');
-  if (st !== 'hidden' && (opt(d, 'alwaysStats') || c.selected)) {
+  const st = statSet(d);
+  if (st.size && (opt(d, 'alwaysStats') || c.selected)) {
     const dp = b.p - a.p, bars = Math.round(b.i - a.i);
     const ang = (Math.atan2(a.y - b.y, b.x - a.x) * 180) / Math.PI;
-    const lines = [`${c.fmt(dp)} (${pct(a.p, b.p).toFixed(2)}%)`];
-    if (st === 'values' || st === 'full') lines.push(`${bars} bar, ${c.dur(bars)}`);
-    if (st === 'full') lines.push(`${ang.toFixed(1)}°`);
+    const l1 = [], l2 = [], l3 = [];
+    if (st.has('price')) l1.push(c.fmt(dp));
+    if (st.has('pct')) l1.push(`(${pct(a.p, b.p).toFixed(2)}%)`);
+    if (st.has('pips')) l1.push(`${(dp / c.pip).toFixed(1)} pip`);
+    if (st.has('bars')) l2.push(`${bars} bar`);
+    if (st.has('time')) l2.push(c.dur(bars));
+    if (st.has('dist')) l3.push(`Jarak: ${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} px`);
+    if (st.has('angle')) l3.push(`∠ ${ang.toFixed(1)}°`);
+    const lines = [l1.join(' '), l2.join(', '), l3.join('  ')].filter(Boolean);
     const pos = opt(d, 'statsPos'), anchor = pos === 'left' ? a : pos === 'center' ? mid(a, b) : b;
     const al = pos === 'left' ? 'right' : pos === 'center' ? 'center' : 'left', dx = pos === 'left' ? -12 : pos === 'center' ? 0 : 12;
     lines.forEach((t, k) => g.text(anchor.x + dx, anchor.y + (k - (lines.length - 1) / 2) * 20, t, { align: al, bg: 'rgba(30,34,45,.88)', color: '#fff', font: '11px system-ui' }));
@@ -794,24 +861,43 @@ function measureBox(g, a, b, c, price, time) {
   const ty = up ? Math.min(a.y, b.y) - 14 : Math.max(a.y, b.y) + 14;
   g.text(mx, ty, parts.join('  ·  '), { align: 'center', color: '#fff', bg: col, font: '11px system-ui' });
 }
+export function pfOrigin(kind, a, b, c3) {
+  if (kind === 'schiff') return { x: a.x, y: (a.y + b.y) / 2 };
+  if (kind === 'mod') return mid(a, b);
+  if (kind === 'inside') return mid(a, mid(b, c3));
+  return a;
+}
 function pitchfork(kind) {
   return (g, [a, b, c3], d) => {
     if (!c3) return g.seg(a, b);
-    let o = a;
-    if (kind === 'schiff') o = { x: a.x, y: (a.y + b.y) / 2 };
-    if (kind === 'mod') o = mid(a, b);
+    const o = pfOrigin(kind, a, b, c3);
     const m = mid(b, c3);
     const dv = dir(o, m);
     if (!dv) return;
-    const far = (p) => ({ x: p.x + dv.x * 1e5, y: p.y + dv.y * 1e5 });
-    g.seg(b, c3);
-    g.ray(o, m, { color: '#f23645' });
-    g.seg(b, far(b)).seg(c3, far(c3));
-    g.area([b, far(b), far(c3), c3], fillOf(d, 0.08));
-    if (kind === 'inside') {
-      [0.25, 0.75].forEach(t => { const p = lerp(b, c3, t); g.seg(p, far(p), { dash: [4, 4] }); });
+    const back = opt(d, 'extendLines');
+    const far = p => ({ x: p.x + dv.x * 1e5, y: p.y + dv.y * 1e5 });
+    const near = p => back ? { x: p.x - dv.x * 1e5, y: p.y - dv.y * 1e5 } : p;
+    const h = { x: (c3.x - b.x) / 2, y: (c3.y - b.y) / 2 };
+    const at = v => ({ x: m.x + h.x * v, y: m.y + h.y * v });
+    const one = opt(d, 'oneColor') ? (d.opt?.oneColorVal || d.style.color) : null;
+    const fa = d.style.fillOn === false ? 0 : opt(d, 'fillAlpha');
+    const lv = levelsOf(d, PF_LV).filter(l => l.on).sort((x, y) => x.v - y.v);
+    // latar antar level (kedua sisi median)
+    if (fa > 0) {
+      let prev = 0;
+      for (const l of lv) {
+        const col = rgba(one || l.color, fa);
+        for (const s of [1, -1]) {
+          const p0 = at(prev * s), p1 = at(l.v * s);
+          g.area([near(p0), far(p0), far(p1), near(p1)], col);
+        }
+        prev = l.v;
+      }
     }
+    g.seg(b, c3);
     if (kind !== 'std') g.seg(a, o, { dash: [3, 3], width: 1 });
+    g.seg(back ? near(o) : o, far(o), { color: one || opt(d, 'medianColor') });
+    for (const l of lv) for (const s of [1, -1]) { const p = at(l.v * s); g.seg(near(p), far(p), { color: one || l.color }); }
   };
 }
 

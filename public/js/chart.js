@@ -1,6 +1,6 @@
 // Mesin chart berbasis Canvas: candle, sumbu, crosshair, zoom/geser, indikator, dan alat gambar.
 import { Geo, render, hit, roundRect } from './geo.js';
-import { TOOLS } from './tools.js';
+import { TOOLS, visAllows } from './tools.js';
 import { INDICATORS, indicatorLabel } from './indicators.js';
 
 const AXIS_W = 74, TIME_H = 26;
@@ -214,7 +214,7 @@ export class Chart {
   }
   ctxApi() {
     return {
-      fmt: p => this.fmt(p), dur: b => this.dur(b), plot: this.plot,
+      fmt: p => this.fmt(p), dur: b => this.dur(b), plot: this.plot, pip: 10 ** -Math.max(0, this.digits - 1),
       ix: i => this.ix(i), xi: x => this.xi(x), py: p => this.py(p), yp: y => this.yp(y),
       bars: (i0, i1) => {
         const a = Math.max(0, Math.ceil(i0)), b = Math.min(this.candles.length - 1, Math.floor(i1));
@@ -327,6 +327,26 @@ export class Chart {
       const ts = d.textStyle || {};
       const font = `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || 13}px system-ui`;
       let x, y, align = ts.halign || 'center';
+      let rot = 0;
+      const lh = (ts.size || 13) + 4, gap = (ts.size || 13) / 2 + 6;
+      if (['hline', 'hray', 'vline'].includes(d.tool)) {
+        const a = P[0], lines = d.text.split('\n'), va = ts.valign || 'top', ha = ts.halign || (d.tool === 'vline' ? 'right' : 'center');
+        let bx, by, al, dxl = 0, dyl = lh;
+        if (d.tool !== 'vline') {
+          const x0 = d.tool === 'hray' ? a.x : 0, x1 = this.plot.w;
+          bx = ha === 'left' ? x0 + 6 : ha === 'right' ? x1 - 6 : (x0 + x1) / 2; al = ha;
+          by = a.y + (va === 'top' ? -gap - (lines.length - 1) * lh : va === 'bottom' ? gap : -(lines.length - 1) * lh / 2);
+        } else if (ts.orient === 'vertical') {
+          rot = -Math.PI / 2; dxl = lh; dyl = 0;
+          by = va === 'top' ? 8 : va === 'bottom' ? this.plot.h - 8 : this.plot.h / 2; al = va === 'top' ? 'right' : va === 'bottom' ? 'left' : 'center';
+          bx = a.x + (ha === 'left' ? -gap - (lines.length - 1) * lh : ha === 'right' ? gap : -(lines.length - 1) * lh / 2);
+        } else {
+          bx = a.x + (ha === 'left' ? -6 : ha === 'right' ? 6 : 0); al = ha === 'left' ? 'right' : ha === 'right' ? 'left' : 'center';
+          by = va === 'top' ? 14 : va === 'bottom' ? this.plot.h - 14 - (lines.length - 1) * lh : this.plot.h / 2;
+        }
+        lines.forEach((line, k) => g.text(bx + k * dxl, by + k * dyl, line, { align: al, color: ts.color || d.style.color, font, dash: [], rot }));
+        return { g, P };
+      }
       if (tool.line && P[1]) {
         const a = P[0], b = P[1];
         const t = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
@@ -342,11 +362,7 @@ export class Chart {
     }
     return { g, P };
   }
-  visibleOnTf(d) {
-    const v = d.vis; if (!v) return true;
-    const t = this.tfMs, k = t < 3600e3 ? 'minutes' : t < 86400e3 ? 'hours' : t < 604800e3 ? 'days' : 'weeks';
-    return v[k] !== false;
-  }
+  visibleOnTf(d) { return visAllows(d.vis, this.tfMs); }
   // nilai harga garis gambar pada indeks bar tertentu (untuk alarm pada garis)
   lineValueAt(d, i) {
     const [a, b] = d.points; if (!a) return null;
@@ -949,6 +965,13 @@ export class Chart {
     }
     if (this._pdc != null) this._axisLabel(this.py(this._pdc), this.fmt(this._pdc), '#9598a1', '#fff');
 
+    // label harga / waktu permanen (Garis horizontal, vertikal, persilangan)
+    if (!this.hidden) for (const d of this.drawings) {
+      if (d.hidden || !this.visibleOnTf(d) || d === this.selected || !['hline', 'hray', 'vline', 'crossline'].includes(d.tool)) continue;
+      const p = d.points[0], P = this.toPx(p), o = d.opt || {}, def = TOOLS[d.tool].defOpt || {};
+      if (d.tool !== 'vline' && (o.priceLabels ?? def.priceLabels)) this._axisLabel(P.y, this.fmt(p.p), d.style.color, '#fff');
+      if ((d.tool === 'vline' || d.tool === 'crossline') && (o.timeLabel ?? def.timeLabel)) this._timeLabel(P.x, this._ft(p.t), d.style.color);
+    }
     // label sumbu untuk gambar terpilih
     if (this.selected && !this.hidden) {
       const pts = this.selected.points;
