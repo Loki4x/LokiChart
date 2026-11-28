@@ -444,7 +444,7 @@ export function initDrawUI(ctx) {
         }
       }
       // simpan semua satuan dalam format baru agar format lama tidak tercampur
-      d.vis = Object.fromEntries(VIS_UNITS.map(([k]) => [k, k === u ? v : visEntry(d.vis, k)]));
+      d.vis = { ticks: d.vis.ticks, ranges: d.vis.ranges, ...Object.fromEntries(VIS_UNITS.map(([k]) => [k, k === u ? v : visEntry(d.vis, k)])) };
     });
   }
   function finish(ok) {
