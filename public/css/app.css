@@ -429,3 +429,13 @@ body:not(.replaying) #tradePanel { display: none; }
 .dual input[type=range]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 20px; height: 20px; margin-top: 4px; border-radius: 50%; background: #fff; border: 2px solid #2962ff; cursor: pointer; }
 .dual input[type=range]::-moz-range-thumb { pointer-events: auto; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #2962ff; cursor: pointer; }
 .dual input[type=range]::-moz-range-track { background: transparent; }
+
+/* ---------- Pengaturan Gann & Fibonacci ---------- */
+.glv { display: grid; gap: 6px 14px; margin: 8px 0; }
+.glv.c2 { grid-template-columns: 1fr 1fr; }
+.glv.c1 { grid-template-columns: 1fr; max-width: 240px; }
+.glv .lvrow input[type=number], .glv .lvrow input[type=text] { width: 100%; min-width: 0; flex: 1; padding: 6px 8px; }
+.glv .lvrow input.off { color: var(--muted); background: var(--soft); }
+.glv .lvrow .swatch { flex: none; }
+.ds-body input[type=range].alpha { width: 120px; accent-color: #2962ff; }
+label.chk.dis { color: var(--muted); }

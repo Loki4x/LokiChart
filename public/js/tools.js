@@ -205,6 +205,133 @@ export function visAllows(vis, ms) {
   return v.on && n >= v.min - 1e-9 && n <= v.max + 1e-9;
 }
 
+// ---------- Gann & Fibonacci (seperti TradingView): level default, label, latar ----------
+const lvl = arr => arr.map(([v, color, on = true]) => ({ v, on, color }));
+export const FIB24 = lvl([[0, '#787b86'], [0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff'],
+  [2.618, '#f23645'], [3.618, '#9c27b0'], [4.236, '#e91e63'], [1.272, '#ffb74d', false], [1.414, '#f7525f', false], [2.272, '#ffb74d', false], [2.414, '#81c784', false],
+  [2, '#4db6ac', false], [3, '#4dd0e1', false], [3.272, '#9598a1', false], [3.414, '#5b9cf6', false], [4, '#f7525f', false], [4.272, '#ba68c8', false],
+  [4.414, '#f06292', false], [4.618, '#ffb74d', false], [4.764, '#4db6ac', false]]);
+const GANN7 = lvl([[0, '#787b86'], [0.25, '#ff9800'], [0.382, '#00bcd4'], [0.5, '#4caf50'], [0.618, '#089981'], [0.75, '#2962ff'], [1, '#787b86']]);
+const FIB_C11 = lvl([[0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#089981'], [0.618, '#4caf50'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff'], [2.618, '#f23645'], [3.618, '#2962ff'], [4.236, '#e91e63'], [4.618, '#f23645']]);
+const GANN_SQ_LV = {
+  levels: lvl([[0, '#787b86'], [1, '#ff9800'], [2, '#00bcd4'], [3, '#4caf50'], [4, '#089981'], [5, '#787b86']]),
+  fans: lvl([['8x1', '#b39ddb', false], ['5x1', '#f7525f', false], ['4x1', '#9598a1', false], ['3x1', '#ffb74d', false], ['2x1', '#00bcd4'], ['1x1', '#4caf50'], ['1x2', '#089981'],
+    ['1x3', '#80cbc4', false], ['1x4', '#5b9cf6', false], ['1x5', '#b39ddb', false], ['1x8', '#d1c4e9', false]]),
+  arcs: lvl([['1x0', '#ff9800'], ['1x1', '#ff9800'], ['1.5x0', '#ff9800'], ['2x0', '#00bcd4'], ['2x1', '#00bcd4'], ['3x0', '#4caf50'], ['3x1', '#4caf50'], ['4x0', '#089981'], ['4x1', '#089981'], ['5x0', '#2962ff'], ['5x1', '#2962ff']]),
+};
+const FIB_DEF = { trendOn: true, trendColor: '#787b86', trendDash: [4, 4], fillAlpha: 0.15 };
+const UI_FIB = [['trend'], ['levelLine'], ['extend'], ['levels', 'levels'], ['oneColor'], ['fill'], ['reverse'], ['prices'], ['levelsFmt'], ['labelPos', true], ['fontSize'], ['log']];
+const UI_GSQ = [['sec', 'LEVEL-LEVEL'], ['levels', 'levels'], ['sec', 'KIPAS'], ['levels', 'fans', 2, 'text'], ['sec', 'BUSUR-BUSUR'], ['levels', 'arcs', 2, 'text'], ['oneColor'], ['fill'], ['reverse']];
+
+export const lvKey = k => k === 'levels' ? 'levels' : 'lv_' + k;
+export function lvOf(d, key) { return d.opt?.[lvKey(key)] || (TOOLS[d.tool].lvDef?.[key] || []).map(l => ({ ...l })); }
+const numV = v => typeof v === 'number' ? v : parseFloat(v);
+const onLv = (d, key) => lvOf(d, key).filter(l => l.on).sort((a, b) => numV(a.v) - numV(b.v) || 0);
+const lc = (d, l) => opt(d, 'oneColor') ? (d.opt?.oneColorVal || d.style.color) : (l.color || d.style.color);
+export const fillOnOf = d => d.style.fillOn ?? (TOOLS[d.tool].defOpt?.fillOn !== false);
+const fillA = d => fillOnOf(d) ? opt(d, 'fillAlpha') : 0;
+function trendLine(g, P, d) {
+  if (!opt(d, 'trendOn')) return;
+  for (let k = 1; k < P.length; k++) g.seg(P[k - 1], P[k], { color: opt(d, 'trendColor'), dash: opt(d, 'trendDash'), width: 1 });
+}
+// label level: "0.618(108.250)" / "61.8%" + posisi Kiri/Tengah/Kanan & Atas/Tengah/Bawah
+function lvLabel(g, c, d, v, p, x, y, col) {
+  const parts = [];
+  if (opt(d, 'showLevels')) parts.push(opt(d, 'levelFmt') === 'pct' ? `${+(v * 100).toFixed(1)}%` : String(v));
+  if (opt(d, 'showPrices')) parts.push(`(${c.fmt(p)})`);
+  if (!parts.length || d.opt?.labels === false) return;
+  const H = opt(d, 'labelH'), V = opt(d, 'labelV');
+  let align = H === 'left' ? 'right' : H === 'center' ? 'center' : 'left';
+  if (align === 'right' && x < 70) { align = 'left'; x = Math.max(x, 0) + 4; }
+  g.text(x, y, parts.join(''), { align, color: col, font: `${opt(d, 'fontSize')}px system-ui`, base: V === 'top' ? 'bottom' : V === 'bottom' ? 'top' : 'middle', dash: [] });
+}
+// level harga horizontal (Fib Retracement / Ekstensi)
+function fibHLevels(g, c, d, xs, xe, priceOf) {
+  const ext = opt(d, 'extend');
+  const x0 = ext === 'left' || ext === 'both' ? 0 : xs, x1 = ext === 'right' || ext === 'both' ? c.plot.w : xe;
+  const lv = onLv(d, 'levels'), fa = fillA(d), H = opt(d, 'labelH');
+  lv.forEach((l, k) => {
+    if (!k || !fa) return;
+    const y0 = c.py(priceOf(lv[k - 1].v)), y = c.py(priceOf(l.v));
+    g.area([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y }, { x: x0, y }], rgba(lc(d, l), fa));
+  });
+  lv.forEach(l => {
+    const p = priceOf(l.v), y = c.py(p), col = lc(d, l);
+    g.seg({ x: x0, y }, { x: x1, y }, { color: col });
+    lvLabel(g, c, d, l.v, p, H === 'left' ? x0 - 4 : H === 'center' ? (x0 + x1) / 2 : x1 + 4, y, col);
+  });
+}
+// garis waktu vertikal (Fib Zona Waktu / Waktu Berbasis Tren)
+function timeLines(g, c, d, lv, xOf) {
+  const fa = fillA(d), H = opt(d, 'labelH'), V = opt(d, 'labelV'), h = c.plot.h;
+  lv.forEach((l, k) => {
+    if (!k || !fa) return;
+    const x0 = xOf(lv[k - 1].v), x = xOf(l.v);
+    g.area([{ x: x0, y: 0 }, { x, y: 0 }, { x, y: h }, { x: x0, y: h }], rgba(lc(d, l), fa));
+  });
+  lv.forEach(l => {
+    const x = xOf(l.v), col = lc(d, l);
+    g.vline(x, { color: col });
+    if (opt(d, 'labelOn')) g.text(x + (H === 'left' ? -4 : H === 'center' ? 0 : 4), V === 'top' ? 12 : V === 'middle' ? h / 2 : h - 12, String(l.v),
+      { align: H === 'left' ? 'right' : H === 'center' ? 'center' : 'left', color: col, font: '11px system-ui' });
+  });
+}
+// sinar kipas dari titik a + latar antar sinar
+function fanRays(g, a, items, d, fa) {
+  const far = p => { const dv = dir(a, p); return dv ? { x: a.x + dv.x * 1e5, y: a.y + dv.y * 1e5 } : p; };
+  items.forEach((o, k) => { if (k && fa) g.area([a, far(items[k - 1].p), far(o.p)], rgba(lc(d, o.l), fa)); });
+  items.forEach(o => g.seg(a, far(o.p), { color: lc(d, o.l) }));
+}
+function ellPts(cen, rx, ry, t0, t1, n = 72) {
+  const out = [];
+  for (let k = 0; k <= n; k++) { const t = t0 + (t1 - t0) * k / n; out.push({ x: cen.x + rx * Math.cos(t), y: cen.y + ry * Math.sin(t) }); }
+  return out;
+}
+// lingkaran/busur bertingkat + latar di antaranya
+function rings(g, d, lv, ptsOf, fa, center) {
+  let prev = center ? [center] : null;
+  lv.forEach(l => {
+    const pts = ptsOf(numV(l.v)), col = lc(d, l);
+    if (fa && prev) g.area([...prev, ...pts.slice().reverse()], rgba(col, fa));
+    g.poly(pts, { color: col });
+    prev = pts;
+  });
+}
+// Kotak Gann Paten: tinggi kotak mengikuti lebar (persegi di layar saat digambar)
+function squareConstrain(pts, c) {
+  if (!c || pts.length < 2) return;
+  const bars = Math.abs(c.tToI(pts[1].t) - c.tToI(pts[0].t));
+  const ppx = Math.abs(c.yp(0) - c.yp(1));
+  pts[1].p = pts[0].p + (pts[1].p >= pts[0].p ? 1 : -1) * bars * c.spacing * ppx;
+}
+const parseRatio = s => { const [p, q] = String(s).split(/[x/]/).map(Number); return [p || 0, q || 0]; };
+// Kotak Gann Paten & Persegi Gann: level grid 0–5, kipas NxM, busur NxM
+function gannSquare(free) {
+  return (g, [a, b], d, c) => {
+    if (!b) return;
+    let o = a, ux = b.x - a.x, uy = b.y - a.y;
+    if (opt(d, 'reverse')) { o = { x: a.x, y: b.y }; uy = -uy; }
+    const P = (fx, fy) => ({ x: o.x + ux * fx, y: o.y + uy * fy });
+    const fa = fillA(d);
+    let prev = [P(0, 0)];
+    onLv(d, 'arcs').map(l => { const [p, q] = parseRatio(l.v); return { l, r: Math.hypot(p, q) / 5 }; }).sort((x, y) => x.r - y.r).forEach(o2 => {
+      const pts = [];
+      for (let k = 0; k <= 36; k++) { const t = (k / 36) * Math.PI / 2; pts.push(P(o2.r * Math.cos(t), o2.r * Math.sin(t))); }
+      if (fa) g.area([...prev, ...pts.slice().reverse()], rgba(lc(d, o2.l), fa));
+      g.poly(pts, { color: lc(d, o2.l) });
+      prev = pts;
+    });
+    for (const l of onLv(d, 'levels')) { const f = numV(l.v) / 5; g.seg(P(f, 0), P(f, 1), { color: lc(d, l) }).seg(P(0, f), P(1, f), { color: lc(d, l) }); }
+    for (const l of onLv(d, 'fans')) { const [p, q] = parseRatio(l.v), s = p / (q || 1); g.seg(P(0, 0), s >= 1 ? P(1 / s, 1) : P(1, s), { color: lc(d, l) }); }
+    g.poly([P(0, 0), P(1, 0), P(1, 1), P(0, 1), P(0, 0)], { color: '#787b86', width: 1 });
+    if (free && opt(d, 'rangeOn')) {
+      const bars = Math.abs(Math.round(b.i - a.i)), dp = Math.abs(b.p - a.p);
+      const font = `${opt(d, 'rangeItalic') ? 'italic ' : ''}${opt(d, 'rangeBold') ? 'bold ' : ''}${opt(d, 'fontSize')}px system-ui`;
+      g.text((a.x + b.x) / 2, Math.max(a.y, b.y) + 12, `${c.fmt(dp)} / ${bars} bar · Rasio ${bars ? +(dp / bars).toPrecision(5) : '–'}`, { align: 'center', font, base: 'top', dash: [] });
+    }
+  };
+}
+
 export const TOOLS = {
   // ===================== PERALATAN TREN =====================
   trendline: { name: 'Garis Tren', cat: 'tren', n: 2, icon: I.trend, line: true, build: lineTool },
@@ -290,188 +417,220 @@ export const TOOLS = {
 
   // ===================== GANN & FIBONACCI =====================
   fibret: {
-    name: 'Fib Retracement', cat: 'fib', n: 2, fib: FIB_RET.slice(0, 9), icon: I.fibret,
+    name: 'Fib Retracement', cat: 'fib', n: 2, icon: I.fibret, ui: UI_FIB, lvDef: { levels: FIB24 }, defOpt: FIB_DEF,
     build(g, [a, b], d, c) {
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
-      fibLevels(g, c, Math.min(a.x, b.x), Math.max(a.x, b.x), d.opt?.levels || defaultLevels(FIB_RET.slice(0, 9)), lv => b.p + (a.p - b.p) * lv, d);
+      trendLine(g, [a, b], d);
+      const [p0, p1] = opt(d, 'reverse') ? [b.p, a.p] : [a.p, b.p];
+      fibHLevels(g, c, d, Math.min(a.x, b.x), Math.max(a.x, b.x), lv => p1 + (p0 - p1) * lv);
     },
   },
   fibext: {
-    name: 'Fib Ekstensi Berbasis Tren', cat: 'fib', n: 3, fib: FIB_EXT, icon: I.fibext,
+    name: 'Fib Ekstensi Berbasis Tren', cat: 'fib', n: 3, icon: I.fibext, ui: UI_FIB, lvDef: { levels: FIB24 }, defOpt: FIB_DEF,
     build(g, [a, b, c3], d, c) {
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
+      trendLine(g, c3 ? [a, b, c3] : [a, b], d);
       if (!c3) return;
-      g.seg(b, c3, { dash: [4, 4], color: '#787b86' });
-      fibLevels(g, c, Math.min(b.x, c3.x), Math.max(b.x, c3.x) + 40, d.opt?.levels || defaultLevels(FIB_EXT), lv => c3.p + (b.p - a.p) * lv, d);
+      const r = opt(d, 'reverse') ? -1 : 1;
+      fibHLevels(g, c, d, Math.min(b.x, c3.x), Math.max(b.x, c3.x) + 40, lv => c3.p + (b.p - a.p) * lv * r);
     },
   },
   fibchannel: {
-    name: 'Fib Kanal', cat: 'fib', n: 3, icon: I.fibchan,
-    build(g, [a, b, c3]) {
+    name: 'Fib Kanal', cat: 'fib', n: 3, icon: I.fibchan, lvDef: { levels: FIB24 }, defOpt: { ...FIB_DEF, trendOn: false },
+    ui: [['levelLine'], ['extend'], ['levels', 'levels'], ['oneColor'], ['fill'], ['prices'], ['levelsFmt'], ['labelPos', false], ['fontSize']],
+    build(g, [a, b, c3], d, c) {
       if (!c3) return g.seg(a, b);
-      const t = b.x !== a.x ? (c3.x - a.x) / (b.x - a.x) : 0;
-      const off = c3.y - (a.y + (b.y - a.y) * t);
-      [0, 0.382, 0.618, 1, 1.618, 2.618].forEach((lv, k) => {
-        const col = LV[k % LV.length];
-        const a2 = { x: a.x, y: a.y + off * lv }, b2 = { x: b.x, y: b.y + off * lv };
-        g.ray(a2, b2, { color: col });
-        g.text(a2.x - 4, a2.y, String(lv), { align: 'right', color: col, font: '11px system-ui' });
+      const off = chOffset(a, b, c3), ext = opt(d, 'extend'), fa = fillA(d);
+      const L = v => extSeg({ x: a.x, y: a.y + off * v }, { x: b.x, y: b.y + off * v }, ext);
+      const lv = onLv(d, 'levels');
+      lv.forEach((l, k) => {
+        const [s, e] = L(l.v);
+        if (k && fa) { const [s0, e0] = L(lv[k - 1].v); g.area([s0, e0, e, s], rgba(lc(d, l), fa)); }
+      });
+      lv.forEach(l => {
+        const [s, e] = L(l.v), col = lc(d, l);
+        g.seg(s, e, { color: col });
+        const pp = { x: a.x, y: a.y + off * l.v };
+        lvLabel(g, c, d, l.v, c.yp(pp.y), opt(d, 'labelH') === 'right' ? b.x + 4 : opt(d, 'labelH') === 'center' ? (a.x + b.x) / 2 : a.x - 4, pp.y + (opt(d, 'labelH') === 'right' ? b.y - a.y : opt(d, 'labelH') === 'center' ? (b.y - a.y) / 2 : 0), col);
       });
     },
   },
   fibtimezone: {
-    name: 'Fib Zona Waktu', cat: 'fib', n: 2, icon: I.fibtime,
+    name: 'Fib Zona Waktu', cat: 'fib', n: 2, icon: I.fibtime, defOpt: { ...FIB_DEF, fillOn: false, labelH: 'right', labelV: 'bottom' },
+    lvDef: { levels: [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89].map(v => ({ v, on: true, color: '#2962ff' })) },
+    ui: [['levels', 'levels', 1], ['oneColor'], ['fill'], ['vLabel']],
     build(g, [a, b], d, c) {
+      if (!b) return;
+      g.seg(a, b, { dash: [4, 4], color: '#787b86', width: 1 });
       const step = b.i - a.i;
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
       if (Math.abs(step) < 1e-6) return;
-      [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144].forEach((f, k) => {
-        const x = c.ix(a.i + step * f), col = LV[k % LV.length];
-        g.vline(x, { color: col });
-        g.text(x + 3, c.plot.h - 12, String(f), { color: col, font: '11px system-ui' });
-      });
+      timeLines(g, c, d, onLv(d, 'levels'), v => c.ix(a.i + step * v));
     },
   },
   fibfan: {
-    name: 'Fib Kipas Resisten Kecepatan', cat: 'fib', n: 2, icon: I.fan,
-    build(g, [a, b]) {
-      const L = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
-      g.poly([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a], { color: '#787b86', dash: [2, 3], width: 1 });
-      L.forEach((lv, k) => {
-        const col = LV[k % LV.length];
-        if (lv > 0) g.ray(a, { x: b.x, y: a.y + (b.y - a.y) * lv }, { color: col });
-        if (lv > 0 && lv < 1) g.ray(a, { x: a.x + (b.x - a.x) * lv, y: b.y }, { color: col });
-        g.seg({ x: a.x, y: a.y + (b.y - a.y) * lv }, { x: b.x, y: a.y + (b.y - a.y) * lv }, { color: col, width: 1, dash: [1, 3] });
-        g.text(b.x + 4, a.y + (b.y - a.y) * lv, String(lv), { color: col, font: '10px system-ui' });
-      });
+    name: 'Fib Kipas Resisten Kecepatan', cat: 'fib', n: 2, icon: I.fan, lvDef: { price: GANN7, time: GANN7 }, defOpt: { ...FIB_DEF, fillAlpha: 0.15 },
+    ui: [['sec', 'LEVEL HARGA'], ['levels', 'price'], ['chk', 'labelLeft', 'Label Kiri'], ['chk', 'labelRight', 'Label Kanan'], ['sec', 'LEVEL WAKTU'], ['levels', 'time'],
+      ['chk', 'labelTop', 'Label Teratas'], ['chk', 'labelBottom', 'Label Dasar'], ['oneColor'], ['fill'], ['grid'], ['reverse']],
+    build(g, [a, b], d, c) {
+      if (!b) return;
+      if (opt(d, 'reverse')) [a, b] = [{ ...a, y: b.y }, { ...b, y: a.y }];
+      const fa = fillA(d), font = `${opt(d, 'fontSize') - 1}px system-ui`;
+      const py = v => b.y + (a.y - b.y) * v, tx = v => b.x + (a.x - b.x) * v;
+      const P = onLv(d, 'price'), T = onLv(d, 'time');
+      if (opt(d, 'gridOn')) {
+        for (const l of P) g.seg({ x: a.x, y: py(l.v) }, { x: b.x, y: py(l.v) }, { color: opt(d, 'gridColor'), width: 1, dash: [] });
+        for (const l of T) g.seg({ x: tx(l.v), y: a.y }, { x: tx(l.v), y: b.y }, { color: opt(d, 'gridColor'), width: 1, dash: [] });
+      }
+      fanRays(g, a, P.map(l => ({ l, p: { x: b.x, y: py(l.v) } })), d, fa);
+      fanRays(g, a, T.map(l => ({ l, p: { x: tx(l.v), y: b.y } })), d, fa);
+      const top = Math.min(a.y, b.y), bot = Math.max(a.y, b.y);
+      for (const l of P) {
+        if (opt(d, 'labelLeft')) g.text(Math.min(a.x, b.x) - 4, py(l.v), String(l.v), { align: 'right', color: lc(d, l), font });
+        if (opt(d, 'labelRight')) g.text(Math.max(a.x, b.x) + 4, py(l.v), String(l.v), { color: lc(d, l), font });
+      }
+      for (const l of T) {
+        if (opt(d, 'labelTop')) g.text(tx(l.v), top - 9, String(l.v), { align: 'center', color: lc(d, l), font });
+        if (opt(d, 'labelBottom')) g.text(tx(l.v), bot + 9, String(l.v), { align: 'center', color: lc(d, l), font });
+      }
     },
   },
   fibtrendtime: {
-    name: 'Fib Waktu Berbasis Tren', cat: 'fib', n: 3, icon: I.fibtime,
+    name: 'Fib Waktu Berbasis Tren', cat: 'fib', n: 3, icon: I.fibtime, defOpt: { ...FIB_DEF, labelH: 'right', labelV: 'bottom', fillAlpha: 0.15 },
+    lvDef: { levels: lvl([[0, '#787b86'], [0.382, '#f23645'], [0.5, '#81c784', false], [0.618, '#4caf50'], [1, '#089981'], [1.382, '#00bcd4'], [1.618, '#787b86'], [2, '#2962ff'], [2.382, '#e91e63'], [2.618, '#9c27b0'], [3, '#673ab7'], [3.618, '#2962ff', false], [4.236, '#e91e63', false]]) },
+    ui: [['trend'], ['levels', 'levels', 1], ['oneColor'], ['fill'], ['vLabel']],
     build(g, [a, b, c3], d, c) {
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
+      trendLine(g, c3 ? [a, b, c3] : [a, b], d);
       if (!c3) return;
-      g.seg(b, c3, { dash: [4, 4], color: '#787b86' });
       const step = b.i - a.i;
-      [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3, 3.618, 4.236].forEach((lv, k) => {
-        const x = c.ix(c3.i + step * lv), col = LV[k % LV.length];
-        g.vline(x, { color: col });
-        g.text(x + 3, 14, String(lv), { color: col, font: '10px system-ui' });
-      });
+      timeLines(g, c, d, onLv(d, 'levels'), v => c.ix(c3.i + step * v));
     },
   },
   fibcircles: {
-    name: 'Fib Lingkaran', cat: 'fib', n: 2, icon: I.circles,
-    build(g, [a, b]) {
-      const cen = mid(a, b), R = Math.hypot(b.x - a.x, b.y - a.y) / 2;
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
-      [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236].forEach((lv, k) => g.circle(cen, R * lv, { color: LV[(k + 1) % LV.length] }));
+    name: 'Fib Lingkaran', cat: 'fib', n: 2, icon: I.circles, lvDef: { levels: FIB_C11 }, defOpt: { ...FIB_DEF, fillAlpha: 0.15 },
+    ui: [['trend'], ['levels', 'levels', 1], ['oneColor'], ['fill']],
+    build(g, [a, b], d, c) {
+      trendLine(g, [a, b], d);
+      if (!b) return;
+      const cen = mid(a, b);
+      let rx = Math.SQRT2 * Math.abs(b.x - a.x) / 2, ry = Math.SQRT2 * Math.abs(b.y - a.y) / 2;
+      if (rx < 3 || ry < 3) rx = ry = Math.hypot(b.x - a.x, b.y - a.y) / 2;
+      rings(g, d, onLv(d, 'levels'), v => ellPts(cen, rx * v, ry * v, 0, Math.PI * 2), fillA(d));
     },
   },
   fibspiral: {
-    name: 'Fib Spiral', cat: 'fib', n: 2, icon: I.spiral,
-    build(g, [a, b]) {
-      const R = Math.hypot(b.x - a.x, b.y - a.y), a0 = Math.atan2(b.y - a.y, b.x - a.x), phi = 1.6180339887;
+    name: 'Fib Spiral', cat: 'fib', n: 2, icon: I.spiral, ui: [['line', 'Garis'], ['chk', 'ccw', 'Berlawanan arah jarum jam']],
+    build(g, [a, b], d) {
+      if (!b) return;
+      const R = Math.hypot(b.x - a.x, b.y - a.y), a0 = Math.atan2(b.y - a.y, b.x - a.x), phi = 1.6180339887, sg = opt(d, 'ccw') ? 1 : -1;
       const pts = [];
       for (let th = -6 * Math.PI; th <= 2 * Math.PI; th += 0.05) {
         const r = R * phi ** ((2 * th) / Math.PI);
         if (r > 1e5) break;
-        pts.push({ x: a.x + r * Math.cos(a0 - th), y: a.y + r * Math.sin(a0 - th) });
+        pts.push({ x: a.x + r * Math.cos(a0 + sg * th), y: a.y + r * Math.sin(a0 + sg * th) });
       }
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
+      g.seg(a, b, { dash: [4, 4], width: 1 });
       g.poly(pts);
     },
   },
   fibarcs: {
-    name: 'Fib Busur Resisten Kecepatan', cat: 'fib', n: 2, icon: I.arcs,
-    build(g, [a, b]) {
-      const R = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
-      g.seg(a, b, { dash: [4, 4], color: '#787b86' });
-      [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618].forEach((lv, k) =>
-        g.arc(b, R * lv, ang - Math.PI / 2 + Math.PI, ang + Math.PI / 2 + Math.PI, { color: LV[(k + 1) % LV.length] }));
+    name: 'Fib Busur Resisten Kecepatan', cat: 'fib', n: 2, icon: I.arcs, lvDef: { levels: FIB_C11 }, defOpt: { ...FIB_DEF, fillAlpha: 0.15, showLevels: true, fullCircle: false },
+    ui: [['trend'], ['levels', 'levels', 1], ['oneColor'], ['fill'], ['chk', 'showLevels', 'Level-Level'], ['chk', 'fullCircle', 'Lingkaran Penuh']],
+    build(g, [a, b], d, c) {
+      trendLine(g, [a, b], d);
+      if (!b) return;
+      const R = Math.hypot(b.x - a.x, b.y - a.y), down = b.y >= a.y;
+      const [t0, t1] = opt(d, 'fullCircle') ? [0, Math.PI * 2] : down ? [0, Math.PI] : [Math.PI, Math.PI * 2];
+      const lv = onLv(d, 'levels');
+      rings(g, d, lv, v => ellPts(a, R * v, R * v, t0, t1), fillA(d));
+      if (opt(d, 'showLevels')) lv.forEach(l => g.text(a.x, a.y + (down ? 1 : -1) * R * l.v - (down ? 7 : -7), String(l.v), { align: 'center', color: lc(d, l), font: '10px system-ui' }));
     },
   },
   fibwedge: {
-    name: 'Fib Baji', cat: 'fib', n: 3, icon: I.wedge,
-    build(g, [a, b, c3]) {
-      g.seg(a, b);
-      if (!c3) return;
+    name: 'Fib Baji', cat: 'fib', n: 3, icon: I.wedge, tabs: ['corak', 'visibilitas'], defOpt: { ...FIB_DEF, fillAlpha: 0.15, trendDash: [] },
+    lvDef: { levels: lvl([[0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff', false], [2.618, '#f23645', false], [3.618, '#9c27b0', false], [4.236, '#e91e63', false], [4.618, '#e91e63', false]]) },
+    ui: [['trend', 'Garis Tren'], ['levels', 'levels', 1], ['oneColor'], ['fill', 'Latar Belakang']],
+    build(g, [a, b, c3], d) {
+      if (!c3) return trendLine(g, [a, b], d);
       const R = Math.hypot(b.x - a.x, b.y - a.y);
-      const a1 = Math.atan2(b.y - a.y, b.x - a.x);
-      let a2 = Math.atan2(c3.y - a.y, c3.x - a.x);
-      const d = dir(a, c3);
-      if (d) g.seg(a, { x: a.x + d.x * R, y: a.y + d.y * R });
-      let lo = a1, hi = a2;
-      if (((hi - lo) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) > Math.PI) [lo, hi] = [a2, a1];
-      if (hi < lo) hi += Math.PI * 2;
-      [0.236, 0.382, 0.5, 0.618, 0.786, 1].forEach((lv, k) => g.arc(a, R * lv, lo, hi, { color: LV[(k + 1) % LV.length] }));
+      let lo = Math.atan2(b.y - a.y, b.x - a.x), hi = Math.atan2(c3.y - a.y, c3.x - a.x);
+      let span = hi - lo; while (span > Math.PI) span -= 2 * Math.PI; while (span < -Math.PI) span += 2 * Math.PI;
+      hi = lo + span;
+      if (opt(d, 'trendOn')) {
+        const o = { color: opt(d, 'trendColor'), dash: opt(d, 'trendDash') };
+        g.seg(a, b, o).seg(a, { x: a.x + R * Math.cos(hi), y: a.y + R * Math.sin(hi) }, o);
+      }
+      rings(g, d, onLv(d, 'levels'), v => ellPts(a, R * v, R * v, lo, hi), fillA(d), a);
     },
   },
   pitchfan: {
-    name: 'Pitchfan', cat: 'fib', n: 3, icon: I.pitchfan,
-    build(g, [a, b, c3]) {
-      g.seg(a, b);
-      if (!c3) return;
-      g.seg(b, c3);
-      [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].forEach((lv, k) => g.ray(a, lerp(b, c3, lv), { color: LV[k % LV.length] }));
+    name: 'Pitchfan', cat: 'fib', n: 3, icon: I.pitchfan, lvDef: { levels: PF_LV }, defOpt: { fillAlpha: 0.2 },
+    ui: [['median'], ['levels', 'levels', 1], ['oneColor'], ['fill']],
+    build(g, [a, b, c3], d) {
+      const one = opt(d, 'oneColor') ? (d.opt?.oneColorVal || d.style.color) : null, med = one || opt(d, 'medianColor');
+      if (!c3) return g.seg(a, b, { color: med });
+      const m = mid(b, c3), h = { x: (c3.x - b.x) / 2, y: (c3.y - b.y) / 2 };
+      const at = v => ({ x: m.x + h.x * v, y: m.y + h.y * v });
+      const far = p => { const dv = dir(a, p); return dv ? { x: a.x + dv.x * 1e5, y: a.y + dv.y * 1e5 } : p; };
+      const lv = onLv(d, 'levels'), fa = fillA(d);
+      if (fa) { let prev = 0; for (const l of lv) { for (const s of [1, -1]) g.area([a, far(at(prev * s)), far(at(l.v * s))], rgba(lc(d, l), fa)); prev = l.v; } }
+      g.seg(b, c3, { color: med });
+      g.seg(a, far(m), { color: med });
+      for (const l of lv) for (const s of [1, -1]) g.seg(a, far(at(l.v * s)), { color: lc(d, l) });
     },
   },
   gannbox: {
-    name: 'Kotak Gann', cat: 'fib', n: 2, icon: I.gannbox,
-    build(g, [a, b]) {
-      const L = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
-      L.forEach((lv, k) => {
-        const col = LV[k % LV.length];
-        const y = a.y + (b.y - a.y) * lv, x = a.x + (b.x - a.x) * lv;
-        g.seg({ x: a.x, y }, { x: b.x, y }, { color: col });
-        g.seg({ x, y: a.y }, { x, y: b.y }, { color: col });
-        g.text(a.x - 4, y, String(lv), { align: 'right', color: col, font: '10px system-ui' });
-        g.text(x, Math.max(a.y, b.y) + 10, String(lv), { align: 'center', color: col, font: '10px system-ui' });
-      });
-      g.area([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], 'rgba(41,98,255,.05)');
+    name: 'Kotak Gann', cat: 'fib', n: 2, icon: I.gannbox, lvDef: { price: GANN7, time: GANN7 },
+    defOpt: { fillPriceOn: true, fillPrice: 0.15, fillTimeOn: true, fillTime: 0.15, anglesOn: false, angleColor: '#787b86' },
+    ui: [['sec', 'LEVEL HARGA'], ['levels', 'price'], ['chk', 'labelLeft', 'Label Kiri'], ['chk', 'labelRight', 'Label Kanan'], ['fillX', 'fillPrice'],
+      ['sec', 'LEVEL WAKTU'], ['levels', 'time'], ['chk', 'labelTop', 'Label Teratas'], ['chk', 'labelBottom', 'Label Dasar'], ['fillX', 'fillTime'],
+      ['oneColor'], ['angles'], ['reverse']],
+    build(g, [a, b], d, c) {
+      if (!b) return;
+      if (opt(d, 'reverse')) [a, b] = [{ ...a, y: b.y }, { ...b, y: a.y }];
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+      const py = v => a.y + (b.y - a.y) * v, tx = v => a.x + (b.x - a.x) * v, font = '10px system-ui';
+      const P = onLv(d, 'price'), T = onLv(d, 'time');
+      const fp = opt(d, 'fillPriceOn') ? opt(d, 'fillPrice') : 0, ft = opt(d, 'fillTimeOn') ? opt(d, 'fillTime') : 0;
+      P.forEach((l, k) => { if (k && fp) g.area([{ x: x0, y: py(P[k - 1].v) }, { x: x1, y: py(P[k - 1].v) }, { x: x1, y: py(l.v) }, { x: x0, y: py(l.v) }], rgba(lc(d, l), fp)); });
+      T.forEach((l, k) => { if (k && ft) g.area([{ x: tx(T[k - 1].v), y: y0 }, { x: tx(l.v), y: y0 }, { x: tx(l.v), y: y1 }, { x: tx(T[k - 1].v), y: y1 }], rgba(lc(d, l), ft)); });
+      for (const l of P) {
+        g.seg({ x: x0, y: py(l.v) }, { x: x1, y: py(l.v) }, { color: lc(d, l) });
+        if (opt(d, 'labelLeft')) g.text(x0 - 4, py(l.v), String(l.v), { align: 'right', color: lc(d, l), font });
+        if (opt(d, 'labelRight')) g.text(x1 + 4, py(l.v), String(l.v), { color: lc(d, l), font });
+      }
+      for (const l of T) {
+        g.seg({ x: tx(l.v), y: y0 }, { x: tx(l.v), y: y1 }, { color: lc(d, l) });
+        if (opt(d, 'labelTop')) g.text(tx(l.v), y0 - 9, String(l.v), { align: 'center', color: lc(d, l), font });
+        if (opt(d, 'labelBottom')) g.text(tx(l.v), y1 + 9, String(l.v), { align: 'center', color: lc(d, l), font });
+      }
+      if (opt(d, 'anglesOn')) {
+        const o = { color: opt(d, 'angleColor'), width: 1 };
+        g.seg(a, b, o).seg({ x: a.x, y: b.y }, { x: b.x, y: a.y }, o);
+        for (const l of P) if (l.v > 0 && l.v < 1) g.seg(a, { x: b.x, y: py(l.v) }, o);
+      }
     },
   },
   gannfixed: {
-    name: 'Kotak Gann Paten', cat: 'fib', n: 2, icon: I.gannfix,
-    build(g, [a, b]) {
-      const c1 = { x: b.x, y: a.y }, c2 = { x: a.x, y: b.y };
-      g.poly([a, c1, b, c2, a]);
-      g.seg(a, b).seg(c1, c2);
-      for (let k = 1; k < 8; k++) {
-        const t = k / 8;
-        g.seg(lerp(a, c1, t), lerp(c2, b, t), { width: 1, color: '#787b86' });
-        g.seg(lerp(a, c2, t), lerp(c1, b, t), { width: 1, color: '#787b86' });
-      }
-      const w = b.x - a.x, h = b.y - a.y;
-      g.ellipse(mid(a, b), w / 2, h / 2, 0, { color: '#ff9800' });
-    },
+    name: 'Kotak Gann Paten', cat: 'fib', n: 2, icon: I.gannfix, lvDef: GANN_SQ_LV, defOpt: { fillAlpha: 0.2 },
+    ui: UI_GSQ, constrain: squareConstrain, build: gannSquare(false),
   },
   gannsquare: {
-    name: 'Persegi Gann', cat: 'fib', n: 2, icon: I.gannsq,
-    build(g, [a, b]) {
-      const c1 = { x: b.x, y: a.y }, c2 = { x: a.x, y: b.y };
-      g.area([a, c1, b, c2], 'rgba(255,152,0,.06)');
-      g.poly([a, c1, b, c2, a]);
-      [0.25, 0.382, 0.5, 0.618, 0.75].forEach((lv, k) => {
-        const col = LV[(k + 1) % LV.length];
-        g.seg(lerp(a, c2, lv), lerp(c1, b, lv), { color: col, width: 1 });
-        g.seg(lerp(a, c1, lv), lerp(c2, b, lv), { color: col, width: 1 });
-        g.seg(a, lerp(c2, b, lv), { color: col, width: 1, dash: [3, 3] });
-        g.seg(a, lerp(c1, b, lv), { color: col, width: 1, dash: [3, 3] });
-      });
-      g.seg(a, b, { color: '#f23645' });
-    },
+    name: 'Persegi Gann', cat: 'fib', n: 2, icon: I.gannsq, lvDef: GANN_SQ_LV, defOpt: { fillAlpha: 0.2, rangeOn: true },
+    ui: [...UI_GSQ, ['ratio'], ['rangeRatio']], build: gannSquare(true),
   },
   gannfan: {
-    name: 'Kipas Gann', cat: 'fib', n: 2, icon: I.gannfan,
-    build(g, [a, b]) {
-      const R = [[1, 8], [1, 4], [1, 3], [1, 2], [1, 1], [2, 1], [3, 1], [4, 1], [8, 1]];
-      const dx = b.x - a.x, dy = b.y - a.y;
-      R.forEach(([p, t], k) => {
-        const col = LV[k % LV.length];
-        const e = { x: a.x + dx * Math.min(1, t / p), y: a.y + dy * Math.min(1, p / t) };
-        g.ray(a, e, { color: col });
-        g.text(e.x + 4, e.y, `${p}/${t}`, { color: col, font: '10px system-ui' });
+    name: 'Kipas Gann', cat: 'fib', n: 2, icon: I.gannfan, defOpt: { fillAlpha: 0.2, labelOn: true },
+    lvDef: { levels: lvl([['1/8', '#ff9800'], ['1/4', '#089981'], ['1/3', '#4caf50'], ['1/2', '#089981'], ['1/1', '#00bcd4'], ['2/1', '#2962ff'], ['3/1', '#9c27b0'], ['4/1', '#e91e63'], ['8/1', '#f23645']]) },
+    ui: [['levels', 'levels', 1, 'text'], ['oneColor'], ['fill'], ['chk', 'labelOn', 'Label']],
+    build(g, [a, b], d) {
+      if (!b) return;
+      const dx = b.x - a.x, dy = b.y - a.y, fa = fillA(d);
+      // urutkan dari yang paling curam (8/1) agar latar berurutan
+      const lv = onLv(d, 'levels').map(l => { const [p, t] = String(l.v).split('/').map(Number); return { l, r: (p || 1) / (t || 1) }; }).sort((x, y) => y.r - x.r);
+      const end = r => { const e = { x: a.x + dx * Math.min(1, 1 / r), y: a.y + dy * Math.min(1, r) }; const dv = dir(a, e); return dv ? { x: a.x + dv.x * 1e5, y: a.y + dv.y * 1e5 } : e; };
+      lv.forEach((o, k) => { if (k && fa) g.area([a, end(lv[k - 1].r), end(o.r)], rgba(lc(d, o.l), fa)); });
+      lv.forEach(o => {
+        const e = { x: a.x + dx * Math.min(1, 1 / o.r), y: a.y + dy * Math.min(1, o.r) };
+        g.seg(a, end(o.r), { color: lc(d, o.l) });
+        if (opt(d, 'labelOn')) g.text(e.x + 4, e.y, String(o.l.v), { color: lc(d, o.l), font: '10px system-ui' });
       });
     },
   },
@@ -790,7 +949,7 @@ function ctrlThrough(a, b, m) { return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.
 
 // ---------- Alat garis generik (Garis Tren, Sinar, Garis Info, Perpanjangan, Panah) ----------
 export const opt = (d, k) => d.opt?.[k] ?? TOOLS[d.tool].defOpt?.[k] ?? OPT_DEF[k];
-const OPT_DEF = { timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
+const OPT_DEF = { trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
 function lineTool(g, P, d, c) {
   const [a, b] = P;
   if (!b) return;

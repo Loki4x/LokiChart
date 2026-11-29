@@ -427,8 +427,8 @@ export class Chart {
         else { pts[pts.length - 1] = pt; pts.push({ ...pt }); }
       } else {
         pts[pts.length - 1] = pt;
-        if (pts.length >= tool.n) this._finishPending();
-        else { pts.push({ ...pt }); tool.constrain?.(pts); }
+        if (pts.length >= tool.n) { tool.constrain?.(pts, this); this._finishPending(); }
+        else { pts.push({ ...pt }); tool.constrain?.(pts, this); }
       }
     }
     this.emit('drawstep', this.drawStep());
@@ -583,9 +583,9 @@ export class Chart {
         this.drag = { type: 'place', x, y, moved: false };
       } else {
         this.pending.points[this.pending.points.length - 1] = this._angled(this.pending.points[this.pending.points.length - 2], x, y, this.pending.tool) || pt;
-        if (this.pending.points.length >= tool.n) return this._finishPending();
+        if (this.pending.points.length >= tool.n) { tool.constrain?.(this.pending.points, this); return this._finishPending(); }
         this.pending.points.push({ ...pt });
-        tool.constrain?.(this.pending.points);
+        tool.constrain?.(this.pending.points, this);
         this.drag = { type: 'place', x, y, moved: false };
       }
       this.invalidate();
@@ -633,7 +633,7 @@ export class Chart {
       if (!isTouch(e) || dr) {
         const pts = this.pending.points;
         pts[pts.length - 1] = this._angled(pts[pts.length - 2], x, y, this.pending.tool) || this._snap(x, y);
-        TOOLS[this.pending.tool].constrain?.(pts);
+        TOOLS[this.pending.tool].constrain?.(pts, this);
       }
     }
     if (dr) {
@@ -642,7 +642,7 @@ export class Chart {
         const w = this.plot.w, h = this.plot.h;
         this.tcur = { x: Math.max(0, Math.min(w - 1, dr.cx + x - dr.sx)), y: Math.max(0, Math.min(h - 1, dr.cy + y - dr.sy)) };
         const pt = this._tpoint();
-        if (this.pending) { const pts = this.pending.points; pts[pts.length - 1] = pt; TOOLS[this.pending.tool].constrain?.(pts); }
+        if (this.pending) { const pts = this.pending.points; pts[pts.length - 1] = pt; TOOLS[this.pending.tool].constrain?.(pts, this); }
         this.emit('drawstep', this.drawStep());
       } else if (dr.type === 'replaysel') {
         this._setReplaySel(x);
@@ -676,7 +676,7 @@ export class Chart {
       } else if (dr.type === 'handle') {
         const anc = dr.d.points[dr.k - 1] || dr.d.points[dr.k + 1];
         dr.d.points[dr.k] = this._angled(anc, x, y, dr.d.tool) || this._snap(x, y);
-        TOOLS[dr.d.tool].constrain?.(dr.d.points);
+        TOOLS[dr.d.tool].constrain?.(dr.d.points, this);
         this.emit('select', dr.d);
       } else if (dr.type === 'move') {
         const di = Math.round(this.xi(x) - dr.start.i), dp = this.yp(y) - dr.start.p;
