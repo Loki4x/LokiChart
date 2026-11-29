@@ -1,5 +1,5 @@
 // Toolbar mengambang untuk gambar terpilih + dialog pengaturan gambar (Corak / Teks / Koordinat / Visibilitas)
-import { TOOLS, opt, defaultLevels, rgba, CH_LV, PF_LV, levelsOf, STAT_ITEMS, statSet, VIS_UNITS, visEntry, lvOf, lvKey, fillOnOf } from './tools.js';
+import { TOOLS, opt, defaultLevels, rgba, CH_LV, PF_LV, levelsOf, STAT_ITEMS, statSet, VIS_UNITS, visEntry, lvOf, lvKey, fillOnOf, EW_DEGREES } from './tools.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -285,6 +285,11 @@ export function initDrawUI(ctx) {
         case 'fontSize': return row('Ukuran Font', sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24].map(v => [v, v])));
         case 'log': return `<label class="chk dis"><input type="checkbox" disabled> Level fib berbasis skala log</label>`;
         case 'chk': return chk(a1, opt(d, a1), a2);
+        case 'color': return row(a1, swatch('line', d.style.color, d.style.alpha));
+        case 'waveLine': return `<div class="frow"><span>${chk('waveOn', opt(d, 'waveOn'), 'Gelombang')}</span><div class="fctl">${dashSel('dash', d.style.dash)}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}</div></div>`;
+        case 'degree': return row('Derajat', sel('degree', opt(d, 'degree'), EW_DEGREES.map(x => [x[0], x[0]])));
+        case 'patLabel': return row('Label', `${swatch('label', opt(d, 'labelColor'))}${sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v]))}<button class="tbtn ${opt(d, 'labelBold') ? 'on' : ''}" data-ob="labelBold"><b>B</b></button><button class="tbtn ${opt(d, 'labelItalic') ? 'on' : ''}" data-ob="labelItalic"><i>I</i></button>`);
+        case 'fillC': return fillRow(d);
         case 'grid': return `<div class="frow"><span>${chk('gridOn', opt(d, 'gridOn'), 'Grid')}</span><div class="fctl">${swatch('grid', opt(d, 'gridColor'))}</div></div>`;
         case 'angles': return `<div class="frow"><span>${chk('anglesOn', opt(d, 'anglesOn'), 'Sudut-Sudut')}</span><div class="fctl">${swatch('angle', opt(d, 'angleColor'))}</div></div>`;
         case 'ratio': {
@@ -432,7 +437,7 @@ export function initDrawUI(ctx) {
     if (sw) {
       const k = sw.dataset.sw;
       const lvAt = d => { d.opt ||= {}; d.opt.levels ||= clone(defLevels(d)); return d.opt.levels[+k.slice(2)]; };
-      const OPTC = { trend: 'trendColor', grid: 'gridColor', angle: 'angleColor' };
+      const OPTC = { trend: 'trendColor', grid: 'gridColor', angle: 'angleColor', label: 'labelColor' };
       const gk = k.startsWith('g:') ? k.split(':') : null;
       const curCol = gk ? (lvOf(cur, gk[1])[+gk[2]].color || cur.style.color) : OPTC[k] ? opt(cur, OPTC[k]) : k === 'line' ? cur.style.color : k === 'text' ? (cur.textStyle?.color || cur.style.color) : k === 'fill' ? (cur.style.fill || cur.style.color)
         : k === 'median' ? opt(cur, 'medianColor') : k === 'one' ? (cur.opt?.oneColorVal || cur.style.color) : (levelsOf(cur, defLevels(cur))[+k.slice(2)].color || cur.style.color);
@@ -469,7 +474,7 @@ export function initDrawUI(ctx) {
       else if (['leftEnd', 'rightEnd', 'extend', 'stats', 'statsPos'].includes(f)) d.opt[f] = el.value;
       else if (['middle', 'priceLabels', 'timeLabel', 'alwaysStats', 'labels', 'extendLines', 'oneColor'].includes(f)) d.opt[f] = el.checked;
       else if (f === 'trendDash') d.opt.trendDash = DASHES.find(q => q[0] === el.value)[1];
-      else if (['levelFmt', 'labelH', 'labelV'].includes(f)) d.opt[f] = el.value;
+      else if (['levelFmt', 'labelH', 'labelV', 'degree'].includes(f)) d.opt[f] = el.value;
       else if (f === 'fontSize') d.opt.fontSize = +el.value;
       else if (f === 'fillPrice' || f === 'fillTime') { d.opt[f] = el.value / 100; d.opt[f + 'On'] = true; const b = el.nextElementSibling; if (b) b.textContent = el.value + '%'; }
       else if (el.dataset.gOn != null || el.dataset.gV != null) {

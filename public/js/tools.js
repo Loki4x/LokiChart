@@ -15,17 +15,19 @@ const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t 
 const fmtN = (v, k = 3) => (Math.round(v * 10 ** k) / 10 ** k).toString();
 const pct = (a, b) => ((b - a) / a) * 100;
 
+// label titik pola (kotak berwarna seperti TradingView) — warna/ukuran/tebal/miring dari pengaturan "Label"
+const patFont = d => `${opt(d, 'labelItalic') ? 'italic ' : ''}${opt(d, 'labelBold') ? 'bold ' : ''}${opt(d, 'fontSize')}px system-ui`;
 function labelPoints(g, P, labels, d) {
   P.forEach((p, k) => {
     if (!labels[k]) return;
     const up = k > 0 ? p.y <= P[k - 1].y : P[1] ? p.y <= P[1].y : true;
-    g.text(p.x, p.y + (up ? -14 : 14), labels[k], { align: 'center', color: '#fff', bg: d.style.color, font: 'bold 11px system-ui' });
+    g.text(p.x, p.y + (up ? -14 : 14), labels[k], { align: 'center', color: opt(d, 'labelColor'), bg: d.style.color, font: patFont(d), dash: [] });
   });
 }
-function ratioLabel(g, a, b, v) {
+function ratioLabel(g, a, b, v, d) {
   if (!isFinite(v)) return;
   const m = mid(a, b);
-  g.text(m.x, m.y, fmtN(v), { align: 'center', color: '#fff', bg: 'rgba(80,80,90,.85)', font: '11px system-ui' });
+  g.text(m.x, m.y, fmtN(v), { align: 'center', color: d ? opt(d, 'labelColor') : '#fff', bg: d ? d.style.color : 'rgba(80,80,90,.85)', font: d ? patFont(d) : '11px system-ui', dash: [] });
 }
 function priceTag(g, x, y, s, color, align = 'left') {
   g.text(x, y, s, { align, color, font: '11px system-ui', base: 'bottom' });
@@ -106,6 +108,32 @@ const I = {
   text: 'M5 5H19 M12 5V20 M9 20H15',
   callout: 'M3 4H21V15H12L7 20V15H3Z',
 };
+
+// ---------- Derajat gelombang Elliott (notasi label seperti TradingView) ----------
+export const EW_DEGREES = [
+  ['Supermilenium', 2, 'R'], ['Milenium', 1, 'R'], ['Submilenium', 0, 'R'], ['Supercycle Besar', 2, 'R'], ['Supercycle', 1, 'R'], ['Siklus', 0, 'R'],
+  ['Primer', 2, '1'], ['Menengah', 1, '1'], ['Minor', 0, '1'], ['Menit', 2, 'r'], ['Minuette', 1, 'r'], ['Subminuette', 0, 'r'],
+  ['Mikro', 2, '1'], ['Submikro', 1, '1'], ['Amat kecil', 0, '1'],
+];
+const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V'];
+function ewLabel(lbl, deg) {
+  const [, br, cs] = EW_DEGREES.find(x => x[0] === deg) || EW_DEGREES[7];
+  let t = lbl;
+  if (/^\d$/.test(lbl)) t = cs === 'R' ? ROMAN[+lbl] : cs === 'r' ? ROMAN[+lbl].toLowerCase() : lbl;
+  else t = cs === 'r' ? lbl.toLowerCase() : lbl;
+  return br === 2 ? `((${t}))` : br === 1 ? `(${t})` : t;
+}
+function ewave(labels) {
+  return (g, P, d) => {
+    if (opt(d, 'waveOn')) g.poly(P);
+    P.forEach((p, k) => {
+      const up = k > 0 ? p.y <= P[k - 1].y : P[1] ? p.y <= P[1].y : true;
+      g.text(p.x, p.y + (up ? -12 : 12), ewLabel(labels[k], opt(d, 'degree')), { align: 'center', color: d.style.color, font: `${opt(d, 'fontSize')}px system-ui`, dash: [] });
+    });
+  };
+}
+const UI_PAT = [['patLabel'], ['line', 'Batas'], ['fillC']], UI_PAT2 = [['patLabel'], ['line', 'Batas']];
+const UI_EW = [['color', 'Warna'], ['waveLine'], ['degree']];
 
 // ---------- Pola gelombang generik ----------
 function wave(labels) {
@@ -651,107 +679,123 @@ export const TOOLS = {
 
   // ===================== MOTIF / POLA =====================
   xabcd: {
-    name: 'Motif XABCD', cat: 'motif', n: 5, icon: I.xabcd,
+    name: 'Motif XABCD', cat: 'motif', n: 5, icon: I.xabcd, ui: UI_PAT,
     build(g, P, d) {
       const [X, A, B, C, D] = P;
       if (B) g.area([X, A, B], fillOf(d, 0.15));
       if (D) g.area([B, C, D], fillOf(d, 0.15));
       g.poly(P);
       if (B) g.seg(X, B, { dash: [4, 4] });
+      if (C) g.seg(A, C, { dash: [4, 4] });
       if (D) { g.seg(B, D, { dash: [4, 4] }); g.seg(X, D, { dash: [4, 4] }); }
-      if (B) ratioLabel(g, X, B, Math.abs((B.p - A.p) / (A.p - X.p)));
-      if (C) ratioLabel(g, A, C, Math.abs((C.p - B.p) / (B.p - A.p)));
-      if (D) { ratioLabel(g, B, D, Math.abs((D.p - C.p) / (C.p - B.p))); ratioLabel(g, X, D, Math.abs((D.p - A.p) / (A.p - X.p))); }
+      if (B) ratioLabel(g, X, B, Math.abs((B.p - A.p) / (A.p - X.p)), d);
+      if (C) ratioLabel(g, A, C, Math.abs((C.p - B.p) / (B.p - A.p)), d);
+      if (D) { ratioLabel(g, B, D, Math.abs((D.p - C.p) / (C.p - B.p)), d); ratioLabel(g, X, D, Math.abs((D.p - A.p) / (A.p - X.p)), d); }
       labelPoints(g, P, ['X', 'A', 'B', 'C', 'D'], d);
     },
   },
   cypher: {
-    name: 'Motif Cypher', cat: 'motif', n: 5, icon: I.cypher,
+    name: 'Motif Cypher', cat: 'motif', n: 5, icon: I.cypher, ui: UI_PAT,
     build(g, P, d) {
       const [X, A, B, C, D] = P;
       if (B) g.area([X, A, B], fillOf(d, 0.15));
       if (D) g.area([B, C, D], fillOf(d, 0.15));
       g.poly(P);
-      if (B) ratioLabel(g, X, B, Math.abs((B.p - A.p) / (A.p - X.p)));
-      if (C) ratioLabel(g, A, C, Math.abs((C.p - X.p) / (A.p - X.p)));
-      if (D) ratioLabel(g, X, D, Math.abs((C.p - D.p) / (C.p - X.p)));
+      if (B) g.seg(X, B, { dash: [4, 4] });
+      if (C) g.seg(X, C, { dash: [4, 4] });
+      if (D) g.seg(B, D, { dash: [4, 4] });
+      if (B) ratioLabel(g, X, B, Math.abs((B.p - A.p) / (A.p - X.p)), d);
+      if (C) ratioLabel(g, X, C, Math.abs((C.p - X.p) / (A.p - X.p)), d);
+      if (D) ratioLabel(g, B, D, Math.abs((C.p - D.p) / (C.p - X.p)), d);
       labelPoints(g, P, ['X', 'A', 'B', 'C', 'D'], d);
     },
   },
   headshoulders: {
-    name: 'Head dan Shoulder', cat: 'motif', n: 7, icon: I.hs,
+    name: 'Head dan Shoulder', cat: 'motif', n: 7, icon: I.hs, ui: UI_PAT,
     build(g, P, d) {
-      g.poly(P);
       if (P[4]) {
-        g.line(P[2], P[4], { dash: [5, 4] });
-        g.area([P[1], P[2], P[4], P[5] || P[4]].filter(Boolean), fillOf(d, 0.1));
+        g.area([P[2], P[3], P[4]], fillOf(d, 0.2));
+        g.line(P[2], P[4], { dash: [2, 3] });
       }
-      labelPoints(g, P, ['', 'Bahu Kiri', '', 'Kepala', '', 'Bahu Kanan', ''], d);
+      g.poly(P);
+      labelPoints(g, P, ['', 'Left Shoulder', '', 'Head', '', 'Right Shoulder', ''], d);
     },
   },
   abcd: {
-    name: 'Motif ABCD', cat: 'motif', n: 4, icon: I.abcd,
+    name: 'Motif ABCD', cat: 'motif', n: 4, icon: I.abcd, ui: UI_PAT2,
     build(g, P, d) {
       const [A, B, C, D] = P;
       g.poly(P);
-      if (C) { g.seg(A, C, { dash: [4, 4] }); ratioLabel(g, A, C, Math.abs((C.p - B.p) / (B.p - A.p))); }
-      if (D) { g.seg(B, D, { dash: [4, 4] }); ratioLabel(g, B, D, Math.abs((D.p - C.p) / (C.p - B.p))); }
+      if (C) { g.seg(A, C, { dash: [2, 3] }); ratioLabel(g, A, C, Math.abs((C.p - B.p) / (B.p - A.p)), d); }
+      if (D) { g.seg(B, D, { dash: [2, 3] }); ratioLabel(g, B, D, Math.abs((D.p - C.p) / (C.p - B.p)), d); }
       labelPoints(g, P, ['A', 'B', 'C', 'D'], d);
     },
   },
   trianglepat: {
-    name: 'Motif Segitiga', cat: 'motif', n: 4, icon: I.triangle,
+    name: 'Motif Segitiga', cat: 'motif', n: 4, icon: I.triangle, ui: UI_PAT,
     build(g, P, d) {
+      const [A, B, C, D] = P;
       g.poly(P);
-      if (P[2]) g.seg(P[0], P[2], { dash: [4, 4] });
-      if (P[3]) {
-        g.seg(P[1], P[3], { dash: [4, 4] });
-        g.area([P[0], P[1], P[3], P[2]], fillOf(d, 0.12));
+      if (C && !D) g.seg(A, C, { dash: [2, 3] });
+      if (D) {
+        // dua garis (A–C dan B–D) diperpanjang sampai bertemu di puncak segitiga
+        const den = (C.x - A.x) * (D.y - B.y) - (C.y - A.y) * (D.x - B.x);
+        const t = den ? ((B.x - A.x) * (D.y - B.y) - (B.y - A.y) * (D.x - B.x)) / den : -1;
+        const apex = { x: A.x + (C.x - A.x) * t, y: A.y + (C.y - A.y) * t };
+        if (t > 1 && apex.x > Math.max(C.x, D.x) && t < 50) {
+          g.area([A, apex, B], fillOf(d, 0.15));
+          g.seg(A, apex, { dash: [2, 3] }).seg(B, apex, { dash: [2, 3] });
+        } else {
+          g.area([A, B, D, C], fillOf(d, 0.15));
+          g.seg(A, C, { dash: [2, 3] }).seg(B, D, { dash: [2, 3] });
+        }
       }
       labelPoints(g, P, ['A', 'B', 'C', 'D'], d);
     },
   },
   threedrives: {
-    name: 'Three Drives Pattern', cat: 'motif', n: 7, icon: I.drives,
+    name: 'Three Drives Pattern', cat: 'motif', n: 7, icon: I.drives, ui: UI_PAT2,
     build(g, P, d) {
       g.poly(P);
-      labelPoints(g, P, ['', 'Drive 1', '', 'Drive 2', '', 'Drive 3', ''], d);
-      if (P[3]) ratioLabel(g, P[1], P[3], Math.abs((P[3].p - P[2].p) / (P[1].p - P[2].p)));
-      if (P[5]) ratioLabel(g, P[3], P[5], Math.abs((P[5].p - P[4].p) / (P[3].p - P[4].p)));
+      if (P[3]) { g.seg(P[1], P[3], { dash: [2, 3] }); ratioLabel(g, P[1], P[3], Math.abs((P[3].p - P[2].p) / (P[1].p - P[2].p)), d); }
+      if (P[5]) { g.seg(P[3], P[5], { dash: [2, 3] }); ratioLabel(g, P[3], P[5], Math.abs((P[5].p - P[4].p) / (P[3].p - P[4].p)), d); }
     },
   },
-  ewimpulse: { name: 'Gelombang Impulse Elliott (1·2·3·4·5)', cat: 'motif', n: 6, icon: I.ew5, build: wave(['', '(1)', '(2)', '(3)', '(4)', '(5)']) },
-  ewcorrect: { name: 'Gelombang Koreksi Elliott (A·B·C)', cat: 'motif', n: 4, icon: I.ewabc, build: wave(['', '(A)', '(B)', '(C)']) },
-  ewtriangle: { name: 'Gelombang Segitiga Elliott (A·B·C·D·E)', cat: 'motif', n: 6, icon: I.ewtri, build: wave(['', '(A)', '(B)', '(C)', '(D)', '(E)']) },
-  ewdouble: { name: 'Gelombang Kombo Dobel Elliott (W·X·Y)', cat: 'motif', n: 4, icon: I.ewwxy, build: wave(['', '(W)', '(X)', '(Y)']) },
-  ewtriple: { name: 'Gelombang Kombo Tripel Elliott (W·X·Y·X·Z)', cat: 'motif', n: 6, icon: I.ewwxyxz, build: wave(['', '(W)', '(X)', '(Y)', '(X)', '(Z)']) },
+  ewimpulse: { name: 'Gelombang Impulse Elliott (1·2·3·4·5)', cat: 'motif', n: 6, icon: I.ew5, ui: UI_EW, build: ewave(['0', '1', '2', '3', '4', '5']) },
+  ewcorrect: { name: 'Gelombang Koreksi Elliott (A·B·C)', cat: 'motif', n: 4, icon: I.ewabc, ui: UI_EW, build: ewave(['0', 'A', 'B', 'C']) },
+  ewtriangle: { name: 'Gelombang Segitiga Elliott (A·B·C·D·E)', cat: 'motif', n: 6, icon: I.ewtri, ui: UI_EW, build: ewave(['0', 'A', 'B', 'C', 'D', 'E']) },
+  ewdouble: { name: 'Gelombang Kombo Dobel Elliott (W·X·Y)', cat: 'motif', n: 4, icon: I.ewwxy, ui: UI_EW, build: ewave(['0', 'W', 'X', 'Y']) },
+  ewtriple: { name: 'Gelombang Kombo Tripel Elliott (W·X·Y·X·Z)', cat: 'motif', n: 6, icon: I.ewwxyxz, ui: UI_EW, build: ewave(['0', 'W', 'X', 'Y', 'X', 'Z']) },
   cyclelines: {
-    name: 'Garis Siklus', cat: 'motif', n: 2, icon: I.cycles,
+    name: 'Garis Siklus', cat: 'motif', n: 2, icon: I.cycles, ui: [['line', 'Garis']],
     build(g, [a, b], d, c) {
-      const step = b.i - a.i;
-      if (Math.abs(step) < 0.5) return g.vline(a.x);
-      const s = Math.abs(step);
-      const kMin = Math.floor((c.xi(0) - a.i) / s) - 1, kMax = Math.ceil((c.xi(c.plot.w) - a.i) / s) + 1;
-      for (let k = Math.max(0, kMin); k <= kMax; k++) g.vline(c.ix(a.i + s * k));
+      if (!b) return g.vline(a.x);
+      g.seg(a, b, { dash: [2, 3], width: 1 });
+      const s = Math.abs(b.i - a.i);
+      if (s < 0.5) return g.vline(a.x);
+      const kMax = Math.ceil((c.xi(c.plot.w) - a.i) / s) + 1;
+      for (let k = 0; k <= Math.min(kMax, 2000); k++) g.vline(c.ix(a.i + s * k));
     },
   },
   timecycles: {
-    name: 'Siklus Waktu', cat: 'motif', n: 2, icon: I.timecyc,
+    name: 'Siklus Waktu', cat: 'motif', n: 2, icon: I.timecyc, ui: [['line', 'Garis'], ['fillC']],
     build(g, [a, b], d, c) {
+      if (!b) return;
       const s = Math.abs(b.i - a.i);
       if (s < 0.5) return;
       const r = (c.ix(a.i + s) - c.ix(a.i)) / 2;
-      const kMax = Math.ceil((c.xi(c.plot.w) - a.i) / s) + 1;
-      for (let k = 0; k <= kMax; k++) {
+      // setengah lingkaran berulang ke kiri dan ke kanan dari titik pertama
+      const kMin = Math.floor((c.xi(0) - a.i) / s) - 1, kMax = Math.ceil((c.xi(c.plot.w) - a.i) / s) + 1;
+      for (let k = Math.max(kMin, -2000); k <= Math.min(kMax, 2000); k++) {
         const cx = c.ix(a.i + s * k) + r;
-        g.arc({ x: cx, y: a.y }, r, Math.PI, Math.PI * 2, { fill: fillOf(d, 0.08) });
+        g.arc({ x: cx, y: a.y }, r, Math.PI, Math.PI * 2, { fill: fillOf(d, 0.3) });
       }
-      g.hline(a.y, a.x, c.plot.w, { dash: [3, 3], width: 1 });
     },
   },
   sine: {
-    name: 'Garis Sinus', cat: 'motif', n: 2, icon: I.sine,
+    name: 'Garis Sinus', cat: 'motif', n: 2, icon: I.sine, ui: [['line', 'Garis']],
     build(g, [a, b], d, c) {
+      if (!b) return;
       const half = b.x - a.x;
       if (Math.abs(half) < 2) return g.seg(a, b);
       const amp = (a.y - b.y) / 2, cy = (a.y + b.y) / 2;
@@ -963,7 +1007,7 @@ function ctrlThrough(a, b, m) { return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.
 
 // ---------- Alat garis generik (Garis Tren, Sinar, Garis Info, Perpanjangan, Panah) ----------
 export const opt = (d, k) => d.opt?.[k] ?? TOOLS[d.tool].defOpt?.[k] ?? OPT_DEF[k];
-const OPT_DEF = { trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
+const OPT_DEF = { labelColor: '#ffffff', labelBold: false, labelItalic: false, waveOn: true, degree: 'Menengah', trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
 function lineTool(g, P, d, c) {
   const [a, b] = P;
   if (!b) return;
