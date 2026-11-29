@@ -224,7 +224,13 @@ const UI_FIB = [['trend'], ['levelLine'], ['extend'], ['levels', 'levels'], ['on
 const UI_GSQ = [['sec', 'LEVEL-LEVEL'], ['levels', 'levels'], ['sec', 'KIPAS'], ['levels', 'fans', 2, 'text'], ['sec', 'BUSUR-BUSUR'], ['levels', 'arcs', 2, 'text'], ['oneColor'], ['fill'], ['reverse']];
 
 export const lvKey = k => k === 'levels' ? 'levels' : 'lv_' + k;
-export function lvOf(d, key) { return d.opt?.[lvKey(key)] || (TOOLS[d.tool].lvDef?.[key] || []).map(l => ({ ...l })); }
+export function lvOf(d, key) {
+  const def = (TOOLS[d.tool].lvDef?.[key] || []).map(l => ({ ...l })), have = d.opt?.[lvKey(key)];
+  if (!have) return def;
+  // gambar lama (sebelum pembaruan) hanya menyimpan sebagian level: lengkapi dengan level default (mati)
+  const missing = def.filter(x => !have.some(h => String(h.v) === String(x.v))).map(x => ({ ...x, on: false }));
+  return missing.length && have.length < def.length ? [...have, ...missing] : have;
+}
 const numV = v => typeof v === 'number' ? v : parseFloat(v);
 const onLv = (d, key) => lvOf(d, key).filter(l => l.on).sort((a, b) => numV(a.v) - numV(b.v) || 0);
 const lc = (d, l) => opt(d, 'oneColor') ? (d.opt?.oneColorVal || d.style.color) : (l.color || d.style.color);
@@ -325,9 +331,13 @@ function gannSquare(free) {
     for (const l of onLv(d, 'fans')) { const [p, q] = parseRatio(l.v), s = p / (q || 1); g.seg(P(0, 0), s >= 1 ? P(1 / s, 1) : P(1, s), { color: lc(d, l) }); }
     g.poly([P(0, 0), P(1, 0), P(1, 1), P(0, 1), P(0, 0)], { color: '#787b86', width: 1 });
     if (free && opt(d, 'rangeOn')) {
-      const bars = Math.abs(Math.round(b.i - a.i)), dp = Math.abs(b.p - a.p);
-      const font = `${opt(d, 'rangeItalic') ? 'italic ' : ''}${opt(d, 'rangeBold') ? 'bold ' : ''}${opt(d, 'fontSize')}px system-ui`;
-      g.text((a.x + b.x) / 2, Math.max(a.y, b.y) + 12, `${c.fmt(dp)} / ${bars} bar · Rasio ${bars ? +(dp / bars).toPrecision(5) : '–'}`, { align: 'center', font, base: 'top', dash: [] });
+      // seperti TradingView: jumlah bar di sudut atas, selisih harga & rasio harga/bar di sudut bawah
+      const bars = Math.abs(Math.round(b.i - a.i)), dp = b.p - a.p;
+      const o2 = { font: `${opt(d, 'rangeItalic') ? 'italic ' : ''}${opt(d, 'rangeBold') ? 'bold ' : ''}${opt(d, 'fontSize')}px system-ui`, dash: [] };
+      const xl = Math.min(a.x, b.x), xr = Math.max(a.x, b.x), yt = Math.min(a.y, b.y), yb = Math.max(a.y, b.y);
+      g.text(xr + 4, yt - 8, String(bars), { ...o2 });
+      g.text(xl - 4, yb + 10, c.fmt(dp), { ...o2, align: 'right' });
+      g.text(xr + 4, yb + 10, bars ? String(+(Math.abs(dp) / bars).toPrecision(6)) : '–', { ...o2 });
     }
   };
 }
@@ -505,14 +515,16 @@ export const TOOLS = {
   },
   fibcircles: {
     name: 'Fib Lingkaran', cat: 'fib', n: 2, icon: I.circles, lvDef: { levels: FIB_C11 }, defOpt: { ...FIB_DEF, fillAlpha: 0.15 },
-    ui: [['trend'], ['levels', 'levels', 1], ['oneColor'], ['fill']],
+    ui: [['trend'], ['levels', 'levels', 1], ['oneColor'], ['fill'], ['chk', 'showLevels', 'Level-Level']],
     build(g, [a, b], d, c) {
       trendLine(g, [a, b], d);
       if (!b) return;
       const cen = mid(a, b);
       let rx = Math.SQRT2 * Math.abs(b.x - a.x) / 2, ry = Math.SQRT2 * Math.abs(b.y - a.y) / 2;
       if (rx < 3 || ry < 3) rx = ry = Math.hypot(b.x - a.x, b.y - a.y) / 2;
-      rings(g, d, onLv(d, 'levels'), v => ellPts(cen, rx * v, ry * v, 0, Math.PI * 2), fillA(d));
+      const lv = onLv(d, 'levels');
+      rings(g, d, lv, v => ellPts(cen, rx * v, ry * v, 0, Math.PI * 2), fillA(d));
+      if (opt(d, 'showLevels')) lv.forEach(l => g.text(cen.x, cen.y + ry * l.v - 7, String(l.v), { align: 'center', color: lc(d, l), font: '10px system-ui' }));
     },
   },
   fibspiral: {
@@ -546,7 +558,7 @@ export const TOOLS = {
   fibwedge: {
     name: 'Fib Baji', cat: 'fib', n: 3, icon: I.wedge, tabs: ['corak', 'visibilitas'], defOpt: { ...FIB_DEF, fillAlpha: 0.15, trendDash: [] },
     lvDef: { levels: lvl([[0.236, '#f23645'], [0.382, '#ff9800'], [0.5, '#4caf50'], [0.618, '#089981'], [0.786, '#00bcd4'], [1, '#787b86'], [1.618, '#2962ff', false], [2.618, '#f23645', false], [3.618, '#9c27b0', false], [4.236, '#e91e63', false], [4.618, '#e91e63', false]]) },
-    ui: [['trend', 'Garis Tren'], ['levels', 'levels', 1], ['oneColor'], ['fill', 'Latar Belakang']],
+    ui: [['trend', 'Garis Tren'], ['levels', 'levels', 1], ['oneColor'], ['fill', 'Latar Belakang'], ['chk', 'showLevels', 'Level-Level']],
     build(g, [a, b, c3], d) {
       if (!c3) return trendLine(g, [a, b], d);
       const R = Math.hypot(b.x - a.x, b.y - a.y);
@@ -557,7 +569,9 @@ export const TOOLS = {
         const o = { color: opt(d, 'trendColor'), dash: opt(d, 'trendDash') };
         g.seg(a, b, o).seg(a, { x: a.x + R * Math.cos(hi), y: a.y + R * Math.sin(hi) }, o);
       }
-      rings(g, d, onLv(d, 'levels'), v => ellPts(a, R * v, R * v, lo, hi), fillA(d), a);
+      const lv = onLv(d, 'levels'), am = (lo + hi) / 2;
+      rings(g, d, lv, v => ellPts(a, R * v, R * v, lo, hi), fillA(d), a);
+      if (opt(d, 'showLevels')) lv.forEach(l => g.text(a.x + (R * l.v - 8) * Math.cos(am), a.y + (R * l.v - 8) * Math.sin(am), String(l.v), { align: 'center', color: lc(d, l), font: '10px system-ui' }));
     },
   },
   pitchfan: {
