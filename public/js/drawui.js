@@ -38,7 +38,17 @@ export function initDrawUI(ctx) {
   const bar = $('#drawBar');
   let manualPos = null, popover = null;
 
-  function closePop() { popover?.remove(); popover = null; }
+  function closePop() { popover?.remove(); popover = null; document.querySelectorAll('.selbtn.open').forEach(b => b.classList.remove('open')); }
+  // letakkan popover tepat di bawah tombol tarik-turun, rata kiri, dan tandai tombol terbuka
+  function dropUnder(btn) {
+    if (!popover) return;
+    btn.classList.add('open');
+    const r = btn.getBoundingClientRect(), w = Math.max(popover.offsetWidth, r.width), h = popover.offsetHeight;
+    popover.style.minWidth = r.width + 'px';
+    let x = Math.min(r.left, innerWidth - w - 8), y = r.bottom + 4;
+    if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 4);
+    popover.style.left = Math.max(8, x) + 'px'; popover.style.top = y + 'px';
+  }
   function openPop(anchor, html, onClick, cls = '') {
     closePop();
     popover = document.createElement('div');
@@ -51,7 +61,7 @@ export function initDrawUI(ctx) {
     popover.addEventListener('click', e => onClick(e));
     popover.addEventListener('input', e => onClick(e));
   }
-  document.addEventListener('pointerdown', e => { if (popover && !popover.contains(e.target) && !bar.contains(e.target)) closePop(); }, true);
+  document.addEventListener('pointerdown', e => { if (popover && !popover.contains(e.target) && !bar.contains(e.target) && !e.target.closest('.selbtn.open')) closePop(); }, true);
 
   function colorPop(anchor, current, alpha, onPick) {
     const html = `<div class="pal">${PALETTE.map(c => `<span data-c="${c}" class="${c === current ? 'on' : ''}" style="background:${c}"></span>`).join('')}</div>
@@ -230,7 +240,11 @@ export function initDrawUI(ctx) {
   const row = (label, ctl) => `<div class="frow"><span>${label}</span><div class="fctl">${ctl}</div></div>`;
   const lineRow = (d, label = 'Garis') => row(label, `${swatch('line', d.style.color, d.style.alpha)}${sel('dash', dashKey(d.style.dash), DASHES.map(([k, , n]) => [k, n]))}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}`);
   const EXT_OPTS = [['none', 'Jangan perpanjang'], ['left', 'Perpanjang ke kiri'], ['right', 'Perpanjang ke kanan'], ['both', 'Perpanjang ke dua arah']];
-  const extRow = d => row('Perpanjang', sel('extend', opt(d, 'extend'), EXT_OPTS));
+  // tombol tarik-turun bergaya TradingView (teks + panah yang berbalik saat terbuka)
+  const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M6 9L12 15L18 9"/></svg>';
+  const ddBtn = (x, text) => `<button class="selbtn dd" data-x="${x}"><span>${esc(text)}</span>${CHEV}</button>`;
+  const extBtn = d => ddBtn('extpop', EXT_NAME[opt(d, 'extend')] || EXT_NAME.none);
+  const extRow = d => row('Perpanjang', extBtn(d));
   const fillRow = (d, extra = '') => {
     const fc = d.style.fill || rgba(d.style.color, 0.15);
     return `<div class="frow"><span>${chk('fillOn', fillOnOf(d), 'Latar')}</span><div class="fctl">${extra || swatch('fill', fc.startsWith('rgba') ? d.style.color : fc, d.style.fill ? undefined : 0.15)}</div></div>`;
@@ -242,7 +256,7 @@ export function initDrawUI(ctx) {
     return names.length <= 2 ? names.join(', ') : `${names.length} dipilih`;
   }
   const statsBlock = d => `<div class="fsec">INFO</div>
-    ${row('Statistik', `<button class="selbtn" data-x="stats">${esc(statsLabel(d))} ▾</button>`)}
+    ${row('Statistik', ddBtn('stats', statsLabel(d)))}
     ${row('Posisi statistik', sel('statsPos', opt(d, 'statsPos'), [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']]))}
     ${chk('alwaysStats', opt(d, 'alwaysStats'), 'Selalu tampilkan statistik')}`;
   function levelRows(d, def, withDash) {
@@ -273,7 +287,7 @@ export function initDrawUI(ctx) {
         case 'levelLine': return row('Garis Level', dashSel('dash', d.style.dash) + sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px'])));
         case 'line': return lineRow(d, a1);
         case 'median': return row('Median', swatch('median', opt(d, 'medianColor')) + dashSel('dash', d.style.dash));
-        case 'extend': return row('Perpanjang', `<button class="selbtn" data-x="extpop">${EXT_NAME[opt(d, 'extend')]} ▾</button>`);
+        case 'extend': return row('Perpanjang', extBtn(d));
         case 'levels': return groupRows(d, a1, a2 || 2, a3 === 'text');
         case 'sec': return `<div class="fsec">${a1}</div>`;
         case 'oneColor': return `<div class="frow"><span>${chk('oneColor', opt(d, 'oneColor'), 'Gunakan satu warna')}</span><div class="fctl">${swatch('one', d.opt?.oneColorVal || d.style.color)}</div></div>`;
@@ -304,7 +318,7 @@ export function initDrawUI(ctx) {
         case 'selO': return row(a2, sel(a1, opt(d, a1), a3));
         case 'numO': return row(a2, `<input type="number" step="any" inputmode="decimal" data-f="${a1}" value="${opt(d, a1)}" class="num">`);
         case 'rangeO': { const v = Math.round(opt(d, a1) * 100); return row(a2, `<input type="range" min="0" max="100" value="${v}" data-f="${a1}" class="alpha"><b class="pv">${v}%</b>`); }
-        case 'statsMulti': return row('Statistik', `<button class="selbtn" data-x="stats">${esc(statsLabel(d))} ▾</button>`);
+        case 'statsMulti': return row('Statistik', ddBtn('stats', statsLabel(d)));
         case 'textRow': return row(a1, swatch('o:' + (a2 || 'textColor'), opt(d, a2 || 'textColor')) + sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v])));
         case 'waveLine': return `<div class="frow"><span>${chk('waveOn', opt(d, 'waveOn'), 'Gelombang')}</span><div class="fctl">${dashSel('dash', d.style.dash)}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}</div></div>`;
         case 'degree': return row('Derajat', sel('degree', opt(d, 'degree'), EW_DEGREES.map(x => [x[0], x[0]])));
@@ -369,7 +383,7 @@ export function initDrawUI(ctx) {
       }
       default: {
         let body = lineRow(d);
-        if (t.fib) body += row('Perpanjang', sel('extend', d.opt?.extend || (d.extend ? 'right' : 'none'), EXT_OPTS));
+        if (t.fib) body += row('Perpanjang', extBtn(d));
         if (FILL_TOOLS.includes(d.tool)) body += fillRow(d);
         if (t.fib) {
           const lv = d.opt?.levels || defaultLevels(t.fib);
@@ -458,20 +472,23 @@ export function initDrawUI(ctx) {
     if (x === 'openlink') { const u = opt(cur, 'link'); if (u) window.open(/^https?:/i.test(u) ? u : 'https://' + u, '_blank', 'noopener'); return; }
     if (x === 'stats') {
       const st = statSet(cur);
-      return openPop(xb, (TOOLS[cur.tool].statItems || STAT_ITEMS).map(([k, n]) => `<label class="mi chk"><input type="checkbox" data-st="${k}" ${st.has(k) ? 'checked' : ''}> ${n}</label>`).join(''), ev => {
+      openPop(xb, (TOOLS[cur.tool].statItems || STAT_ITEMS).map(([k, n]) => `<label class="mi chk"><input type="checkbox" data-st="${k}" ${st.has(k) ? 'checked' : ''}> ${n}</label>`).join(''), ev => {
         if (ev.type !== 'input' || !ev.target.matches('[data-st]')) return;
         live(d => { d.opt ||= {}; d.opt.statItems = [...popover.querySelectorAll('[data-st]')].filter(i => i.checked).map(i => i.dataset.st); delete d.opt.stats; });
-        xb.textContent = statsLabel(cur) + ' ▾';
-      });
+        xb.querySelector('span').textContent = statsLabel(cur);
+      }, 'ddpop');
+      return dropUnder(xb);
     }
+    if ((x === 'extpop' || x === 'stats') && xb.classList.contains('open')) return closePop();
     if (x === 'extpop') {
       const ex = opt(cur, 'extend'), L = ex === 'left' || ex === 'both', R = ex === 'right' || ex === 'both';
-      return openPop(xb, `<label class="mi chk"><input type="checkbox" data-ex="l" ${L ? 'checked' : ''}> Perpanjang Garis Kekiri</label><label class="mi chk"><input type="checkbox" data-ex="r" ${R ? 'checked' : ''}> Perpanjang Garis Kekanan</label>`, ev => {
+      openPop(xb, `<label class="mi chk"><input type="checkbox" data-ex="l" ${L ? 'checked' : ''}> Perpanjang garis kekiri</label><label class="mi chk"><input type="checkbox" data-ex="r" ${R ? 'checked' : ''}> Perpanjang garis kekanan</label>`, ev => {
         if (ev.type !== 'input' || !ev.target.matches('[data-ex]')) return;
         const l = popover.querySelector('[data-ex=l]').checked, r = popover.querySelector('[data-ex=r]').checked;
         live(d => { d.opt ||= {}; d.opt.extend = l && r ? 'both' : l ? 'left' : r ? 'right' : 'none'; });
-        xb.textContent = EXT_NAME[opt(cur, 'extend')] + ' ▾';
-      });
+        xb.querySelector('span').textContent = EXT_NAME[opt(cur, 'extend')];
+      }, 'ddpop');
+      return dropUnder(xb);
     }
     const ob = e.target.closest('[data-ob]');
     if (ob) { live(d => { d.opt ||= {}; d.opt[ob.dataset.ob] = !opt(d, ob.dataset.ob); }); return renderSettings(); }
