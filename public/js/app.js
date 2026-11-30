@@ -1,5 +1,6 @@
 import { Chart, THEMES, DEFAULT_CS } from './chart.js';
 import { TOOLS, CATEGORIES, UTILITIES, VISUAL } from './tools.js';
+import { initDraggable } from './draggable.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds } from './datasource.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
@@ -1022,6 +1023,7 @@ async function bgPull() {
   saveAlerts();
   toast(`${tr.length} peringatan terpicu saat aplikasi ditutup — lihat Peringatan › Log`, 6000);
 }
+initDraggable();
 window.addEventListener('lc-redraw', () => { for (const c of allCharts()) c.invalidate(); });
 // muat font tambahan lebih awal; gambar ulang chart setelah font siap
 if (document.fonts) {

@@ -470,3 +470,13 @@ label.chk.dis { color: var(--muted); }
 @font-face { font-family: 'Alegreya Sans SC Black'; src: url('../fonts/AlegreyaSansSC-Black.ttf') format('truetype'); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: 'JMH Typewriter'; src: url('../fonts/JMH_Typewriter.ttf') format('truetype'); font-display: swap; }
 .fontsel { min-width: 190px; }
+
+/* ---------- Popup bisa dipindah (seret judul) ---------- */
+.panel-head, .modal-search { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.panel-head h2 { pointer-events: none; }
+.panel-head h2 button { pointer-events: auto; }
+.dragging { box-shadow: 0 12px 40px rgba(0,0,0,.28) !important; transition: none !important; }
+.dragging .panel-head { cursor: grabbing; }
+/* dialog pengaturan tidak menggelapkan chart (seperti TradingView) */
+#drawSettings, #studySettings, #chartSettings { background: transparent; }
+#drawSettings .modal-box, #studySettings .modal-box, #chartSettings .modal-box { box-shadow: 0 8px 32px rgba(0,0,0,.22); }

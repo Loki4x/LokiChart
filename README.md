@@ -108,6 +108,7 @@ Jika kredensial belum diisi, aplikasi memakai **data demo sintetis** (badge oran
 - **Detail Anotasi (seperti TradingView):** Teks & Teks Terjangkar (tetap di posisi layar saat chart digeser) → warna, ukuran, B/I, latar, batas, pembungkus teks; Catatan (latar/batas label, warna garis); Catatan Harga (teks label, latar, batas, warna garis, perataan teks); Pin; Tabel (latar, batas, teks, perataan, jumlah baris/kolom, isi sel); Label (balon dengan ekor); Komentar; Label Harga; Signpost (pin emoji); Tanda Bendera; Gambar (pilih JPG/PNG/WEBP maks 2MB, transparansi); Post & Ide (tautan, tombol buka tautan). Setelah dibuat, alat teks langsung membuka tab Teks
 - **Visual (seperti TradingView):** Emoji, Stiker, Ikon → panel pemilih di sisi kiri dengan tab Emoji / Stiker / Ikon dan lompatan per kategori (Senyuman & Orang, Hewan & Alam, Makanan, Aktivitas, Perjalanan, Objek, Simbol, Bendera; stiker Pasar & Trading; ikon Simbol, Alam, Mata Uang, Objek, Tanda Panah). Ketuk item lalu ketuk chart untuk menempel; ukuran, warna ikon, dan tombol Ganti… di dialog
 - **Font teks gambar:** di tab Teks semua alat yang punya teks ada pilihan **Font**: Bawaan, Alegreya Sans SC Black, JMH Typewriter (file di `public/fonts/`)
+- **Popup bisa dipindah:** semua dialog dan panel (pengaturan gambar/indikator/chart, Gambar, Interval, Layout, Pohon objek, Peringatan, Paper trading, Pusat analisis, Indikator, Cari, Akun broker) bisa digeser dengan menyeret judulnya; dialog pengaturan tidak menggelapkan chart
 
 ### Alat gambar (panel "Gambar")
 
