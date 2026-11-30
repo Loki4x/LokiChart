@@ -160,5 +160,5 @@ jobs:
             ### Cara install
             APK Android LokiChart. Unduh file **LokiChart-v${{ steps.ver.outputs.name }}.apk** di bawah lalu install di HP
             (izinkan "instal dari sumber tidak dikenal" bila diminta).
-            Isi kredensial OANDA / FOREX.com di aplikasi lewat ikon ⚙.
+            Isi token OANDA di aplikasi lewat ikon ⚙ (Binance tanpa akun).
           files: LokiChart-v${{ steps.ver.outputs.name }}.apk

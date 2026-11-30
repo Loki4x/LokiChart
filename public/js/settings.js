@@ -56,7 +56,7 @@ export function initSettings(ctx) {
         hd('MARGIN') + row('Atas (%)', `<input type="number" data-n="marginTop" min="0" max="50" value="${c.marginTop}">`) + row('Bawah (%)', `<input type="number" data-n="marginBottom" min="0" max="50" value="${c.marginBottom}">`);
       case 'trading': return `<p class="note">Fitur trading (order, posisi, eksekusi) belum tersedia — LokiChart saat ini hanya untuk analisa. Gunakan alat <b>Posisi Long/Short</b> di panel Gambar untuk merencanakan entry, target, dan stop.</p>`;
       case 'peringatan': return hd('GARIS PERINGATAN') + row('Warna garis peringatan', col('alertColor', c.alertColor)) + chk('alertsActiveOnly', 'Hanya tampilkan peringatan aktif', !!c.alertsActiveOnly);
-      case 'peristiwa': return `<p class="note">Kalender ekonomi, dividen, dan berita belum tersedia karena OANDA/FOREX.com tidak menyediakan data tersebut.</p>`;
+      case 'peristiwa': return `<p class="note">Kalender ekonomi, dividen, dan berita belum tersedia karena OANDA/Binance tidak menyediakan data tersebut.</p>`;
     }
     return '';
   }

@@ -54,5 +54,5 @@ export function binanceCustom(name) {
   const n = String(name || '').toUpperCase();
   if (!/^[A-Z0-9]{4,20}(\.P)?$/.test(n)) return null;
   const fut = n.endsWith('.P'), code = fut ? n.slice(0, -2) : n;
-  return { symbol: n, desc: `${code} · Binance ${fut ? 'Futures (perpetual)' : 'Spot'}`, type: fut ? 'perpetual crypto' : 'spot crypto', icon: 'crypto', oanda: null, forexcom: null, binance: fut ? null : code, binanceFut: fut ? code : null, base: 1, digits: null, custom: true };
+  return { symbol: n, desc: `${code} · Binance ${fut ? 'Futures (perpetual)' : 'Spot'}`, type: fut ? 'perpetual crypto' : 'spot crypto', icon: 'crypto', oanda: null, binance: fut ? null : code, binanceFut: fut ? code : null, base: 1, digits: null, custom: true };
 }

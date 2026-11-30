@@ -1,7 +1,7 @@
 {
   "name": "lokichart",
   "version": "1.2.0",
-  "description": "Aplikasi charting analisa pasar dengan data candle OANDA dan FOREX.com (web + Android)",
+  "description": "Aplikasi charting analisa pasar dengan data candle OANDA dan Binance (web + Android)",
   "type": "module",
   "scripts": {
     "start": "node server/server.js",

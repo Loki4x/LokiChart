@@ -1,6 +1,6 @@
 # LokiChart
 
-Aplikasi charting untuk analisa pasar — **aplikasi Android (APK)** dan versi web — dengan data candle dari **OANDA**, **FOREX.com**, dan **Binance**, plus 76 alat gambar dan 16 indikator.
+Aplikasi charting untuk analisa pasar — **aplikasi Android (APK)** dan versi web — dengan data candle dari **OANDA** dan **Binance**, plus 76 alat gambar dan 16 indikator.
 
 ## Aplikasi Android (APK)
 
@@ -17,8 +17,8 @@ Build dari setiap push ke `main` juga tersedia di tab **Actions** → *Build APK
 
 Nomor versi dipakai sebagai `versionName` APK, dan `versionCode` naik otomatis sehingga APK baru bisa meng-update yang lama.
 
-**Kredensial broker** diisi di dalam aplikasi: ketuk ikon ⚙ (atau badge "DATA DEMO") → isi token OANDA dan/atau akun FOREX.com → *Simpan & uji koneksi*.
-Kredensial disimpan hanya di HP dan aplikasi menghubungi OANDA/FOREX.com secara langsung — tidak perlu server.
+**Kredensial broker** diisi di dalam aplikasi: ketuk ikon ⚙ (atau badge "DATA DEMO") → isi token OANDA (akun demo/Practice pun bisa) → *Simpan & uji koneksi*. Binance tidak perlu akun.
+Kredensial disimpan hanya di HP dan aplikasi menghubungi OANDA/Binance secara langsung — tidak perlu server.
 
 > Kredensial broker sengaja **tidak** dimasukkan ke GitHub Secrets/APK: repo ini public, sehingga APK bisa diunduh siapa saja dan isi APK dapat dibongkar.
 
@@ -67,10 +67,8 @@ Jika kredensial belum diisi, aplikasi memakai **data demo sintetis** (badge oran
 |---|---|---|
 | OANDA | v20 REST (`/v3/instruments/{inst}/candles`) | `OANDA_API_KEY`, `OANDA_ENV` (`practice`/`live`) — di Android: layar Pengaturan |
 | Binance | API data pasar publik — Spot (`/api/v3/klines`, `data-api.binance.vision` + cadangan `api.binance.com`) dan Futures USDⓈ-M (`fapi.binance.com/fapi/v1/klines`) | **tidak perlu akun / API key** — 28 pasangan spot + perpetual **XAUUSDT.P (emas)**, **XAGUSDT.P (perak)**, BTCUSDT.P, ETHUSDT.P. Simbol Binance lain bisa ditambahkan lewat pencarian (ketik kodenya; akhiran `.P` = futures perpetual). Harga perpetual Binance bisa sedikit berbeda dari harga spot broker forex. |
-| FOREX.com | GAIN Capital Trading API (`/session`, `/market/search`, `/market/{id}/barhistory`) | `FOREXCOM_USERNAME`, `FOREXCOM_PASSWORD`, `FOREXCOM_APPKEY`, opsional `FOREXCOM_BASE_URL`, `FOREXCOM_MARKET_IDS` |
 
 - Token OANDA dibuat di portal akun OANDA (Manage API Access).
-- Akses API FOREX.com (AppKey) harus diminta ke FOREX.com. Jika pencarian market otomatis tidak menemukan instrumen, isi `FOREXCOM_MARKET_IDS`, mis. `{"XAUUSD":401153869}`.
 - **Interval:** detik (5s–30s, OANDA), menit (1m, 2m, 3m, 5m, 10m, 15m, **30m, 45m**), jam (1h–12h), hari/minggu/bulan (1D, 1W, 1M, 3M, 6M, 12M), plus **interval khusus** (mis. 7m, 6h). Interval yang tidak disediakan broker dibentuk dengan menggabungkan candle dari interval lebih kecil (45m dari 15m, 3h dari 1h, bulan dari harian; minggu dimulai Senin).
 - Daftar simbol ada di `public/js/data/symbols.js`; tambahkan simbol baru di sana.
 
@@ -111,7 +109,6 @@ Jika kredensial belum diisi, aplikasi memakai **data demo sintetis** (badge oran
 - **Popup bisa dipindah:** semua dialog dan panel (pengaturan gambar/indikator/chart, Gambar, Interval, Layout, Pohon objek, Peringatan, Paper trading, Pusat analisis, Indikator, Cari, Akun broker) bisa digeser dengan menyeret judulnya; dialog pengaturan tidak menggelapkan chart
 - **Ikon Visual:** 137 ikon Font Awesome (Gestur & Smiley, Simbol & Bendera, Alam, Mata Uang, Objek, Tanda Panah), bisa diwarnai dan diubah ukurannya. Ketuk area kosong (di luar panel) untuk menutup panel Gambar/Layout/Interval dan panel pemilih
 - **Animasi halus:** panel meluncur + ubin alat bertahap, dialog membesar halus, pemilih Visual meluncur dengan latar redup, toolbar gambar "pop", pergantian halaman + garis bawah tab biru, kedip harga (sumbu chart & daftar pantau), candle berjalan bergerak mulus, umpan balik tombol, toast naik dari bawah, inersia saat menggeser chart. Otomatis mati bila HP disetel "kurangi animasi". Label harga di sumbu kanan dibuat lebih rapat
-- **Server Deriv (default):** data forex, emas/perak/platina, indeks (US30, NAS100, SPX500, DE40, UK100, JP225, …), kripto CFD, dan indeks sintetis Deriv (Volatility 10–100, Boom/Crash 1000, Step, Jump) lewat WebSocket publik Deriv — tanpa akun dan tanpa API key. App ID opsional di Akun Broker (default app ID publik 1089). Daftar pantau OANDA/FOREX.com yang belum punya akun otomatis dipindah ke Deriv
 
 **Atribusi:** ikon dari [Font Awesome Free](https://fontawesome.com) oleh Fonticons, Inc., lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`public/js/faicons.js`). Font Alegreya Sans SC — SIL Open Font License.
 
@@ -146,7 +143,7 @@ Pintasan: `Alt+T` garis tren, `Alt+H` garis horizontal, `Alt+F` Fib retracement,
 
 ```
 server/server.js         HTTP server + API untuk versi web
-public/js/data/          koneksi broker (oanda.js, forexcom.js, demo.js) & daftar simbol — dipakai server dan aplikasi Android
+public/js/data/          koneksi broker (oanda.js, binance.js, demo.js) & daftar simbol — dipakai server dan aplikasi Android
 public/js/datasource.js  pilih sumber data: server (web) atau langsung (Android)
 capacitor.config.json    konfigurasi aplikasi Android (Capacitor)
 .github/workflows/       build APK otomatis

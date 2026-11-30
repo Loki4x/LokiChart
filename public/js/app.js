@@ -1,6 +1,7 @@
 import { Chart, THEMES, DEFAULT_CS } from './chart.js';
 import { TOOLS, CATEGORIES, UTILITIES, VISUAL } from './tools.js';
 import { initDraggable } from './draggable.js';
+import { SYMBOLS as SYMBOL_LIST } from './data/symbols.js';
 import { FA, FA_CATS } from './faicons.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds } from './datasource.js';
@@ -17,7 +18,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const icon = d => `<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
-const BROKERS = { deriv: 'Deriv', oanda: 'OANDA', forexcom: 'FOREX.com', binance: 'Binance' };
+const BROKERS = { oanda: 'OANDA', binance: 'Binance' };
 // interval: lihat data/timeframes.js (label = kode interval, mis. 45m, 4h, 1D, 1M)
 const TF_SHORT = new Proxy({}, { get: (_, k) => String(k) });
 const TFS = () => [...new Set([...state.tfFav, ...ALL_TFS, ...state.customTfs])].map(v => [v, tfName(v)]);
@@ -49,9 +50,9 @@ const saved = JSON.parse(localStorage.getItem('ac:state') || '{}');
 const defStudies = () => [{ id: uid(), type: 'volume', params: defaultParams('volume') }];
 const state = {
   layout: '1', active: 0, theme: 'light', page: 'chart',
-  panes: [{ symbol: 'XAUUSD', broker: 'deriv', tf: '5m', chartType: 'candles', studies: defStudies() }],
+  panes: [{ symbol: 'XAUUSD', broker: 'oanda', tf: '5m', chartType: 'candles', studies: defStudies() }],
   favorites: [],
-  watchlist: [['XAUUSD', 'deriv'], ['XAGUSD', 'deriv'], ['EURUSD', 'deriv'], ['GBPUSD', 'deriv'], ['USDJPY', 'deriv'], ['GBPJPY', 'deriv'], ['AUDUSD', 'deriv'], ['US30', 'deriv'], ['NAS100', 'deriv'], ['BTCUSDT', 'binance']],
+  watchlist: [['XAUUSD', 'oanda'], ['XAGUSD', 'oanda'], ['EURUSD', 'oanda'], ['GBPUSD', 'oanda'], ['USDJPY', 'oanda'], ['GBPJPY', 'oanda'], ['AUDUSD', 'oanda'], ['US30', 'oanda'], ['NAS100', 'oanda'], ['BTCUSDT', 'binance']],
   tfFav: ['1m', '5m', '15m', '30m', '1h', '4h', '1D'], customTfs: [],
   magnet: 'off', panelTab: 'tren', styleDefaults: {}, extraDefaults: {}, templates: {}, recent: [],
   sync: { symbol: false, interval: false, crosshair: true, time: false }, cs: {}, indFav: [], indTemplates: [], layouts: [], rail: false, keepAwake: false,
@@ -62,18 +63,14 @@ if (!state.favMigrated) {
   if (JSON.stringify(state.favorites) === JSON.stringify(['trendline', 'vline', 'fibret', 'fibcircles', 'gannbox', 'gannfan'])) state.favorites = [];
   state.favMigrated = true;
 }
-// sekali saja: pindahkan simbol OANDA/FOREX.com yang belum punya akun (data demo) ke Deriv
-if (!state.derivMigrated) {
-  try {
-    const cr = JSON.parse(localStorage.getItem('ac:creds') || '{}');
-    const noAcc = { oanda: !cr.oanda?.apiKey, forexcom: !(cr.forexcom?.username && cr.forexcom?.appKey) };
-    const DERIV_OK = new Set(['XAUUSD', 'XAGUSD', 'XPTUSD', 'XPDUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCHF', 'USDCAD', 'NZDUSD', 'EURJPY', 'GBPJPY', 'EURGBP', 'EURCHF', 'EURAUD', 'EURCAD', 'EURNZD', 'GBPCHF', 'GBPAUD', 'GBPCAD', 'GBPNZD', 'AUDJPY', 'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDCHF', 'AUDNZD', 'NZDCAD', 'CADCHF', 'USDMXN', 'USDSEK', 'USDNOK', 'USDSGD', 'US30', 'NAS100', 'SPX500', 'DE40', 'UK100', 'JP225', 'HK33', 'AU200', 'FR40', 'EU50', 'BTCUSD', 'ETHUSD', 'LTCUSD', 'BCHUSD']);
-    const mv = ([sym, b]) => noAcc[b] && DERIV_OK.has(sym) ? [sym, 'deriv'] : [sym, b];
-    const seen = new Set();
-    state.watchlist = state.watchlist.map(mv).filter(([sym, b]) => { const k = sym + '|' + b; if (seen.has(k)) return false; seen.add(k); return true; });
-    for (const p of state.panes) if (noAcc[p.broker] && DERIV_OK.has(p.symbol)) p.broker = 'deriv';
-  } catch { /* abaikan */ }
-  state.derivMigrated = true;
+// sekali saja: simbol dari server yang sudah dihapus (Deriv, FOREX.com) dipindah ke OANDA; yang tidak ada di OANDA dibuang
+if (!state.brokerCleanup) {
+  const OANDA_OK = s => SYMBOL_LIST.some(x => x.symbol === s && x.oanda);
+  const fix = ([sym, b]) => b === 'oanda' || b === 'binance' ? [sym, b] : OANDA_OK(sym) ? [sym, 'oanda'] : null;
+  const seen = new Set();
+  state.watchlist = state.watchlist.map(fix).filter(x => x && !seen.has(x.join('|')) && seen.add(x.join('|')));
+  for (const p of state.panes) if (p.broker !== 'oanda' && p.broker !== 'binance') { if (OANDA_OK(p.symbol)) p.broker = 'oanda'; else { p.symbol = 'XAUUSD'; p.broker = 'oanda'; } }
+  state.brokerCleanup = true;
 }
 if (saved.symbol) { state.panes[0] = { ...state.panes[0], symbol: saved.symbol, broker: saved.broker || 'oanda', tf: saved.tf || '5m' }; }
 ['symbol', 'broker', 'tf', 'chartType', 'indicators', 'ovOpen'].forEach(k => delete state[k]);
@@ -1438,7 +1435,7 @@ $('#wlAdd').onclick = $('#wlAdd2').onclick = $('#wlSearch').onclick = () => open
 // =====================================================================
 // Pencarian simbol
 // =====================================================================
-const SYM_TABS = [['all', 'Seluruh'], ['forex', 'Forex'], ['commodity', 'Komoditas'], ['crypto', 'Kripto'], ['index', 'Indeks'], ['deriv', 'Deriv'], ['oanda', 'OANDA'], ['forexcom', 'FOREX.com'], ['binance', 'Binance']];
+const SYM_TABS = [['all', 'Seluruh'], ['forex', 'Forex'], ['commodity', 'Komoditas'], ['crypto', 'Kripto'], ['index', 'Indeks'], ['oanda', 'OANDA'], ['binance', 'Binance']];
 let symTab = 'all';
 function openSearch() { $('#searchModal').classList.remove('hidden'); $('#symSearch').value = ''; renderSymList(); setTimeout(() => $('#symSearch').focus(), 50); }
 function renderSymList() {
@@ -1500,10 +1497,10 @@ $('#searchModal').onclick = e => { if (e.target.id === 'searchModal') $('#search
 // =====================================================================
 // Akun broker
 // =====================================================================
-const F = ['derivApp', 'oandaKey', 'oandaEnv', 'fxUser', 'fxPass', 'fxKey', 'fxUrl', 'fxIds'];
+const F = ['oandaKey', 'oandaEnv'];
 function openBroker() {
   const c = loadCreds(), server = ds.mode === 'server';
-  const v = { derivApp: c.deriv?.appId || '', oandaKey: c.oanda?.apiKey || '', oandaEnv: c.oanda?.env || 'practice', fxUser: c.forexcom?.username || '', fxPass: c.forexcom?.password || '', fxKey: c.forexcom?.appKey || '', fxUrl: c.forexcom?.baseUrl || '', fxIds: c.forexcom?.marketIds || '' };
+  const v = { oandaKey: c.oanda?.apiKey || '', oandaEnv: c.oanda?.env || 'practice' };
   for (const k of F) { $('#' + k).value = v[k]; $('#' + k).disabled = server; }
   $('#setNote').innerHTML = server ? 'Versi web ini memakai server: kredensial diatur di file <code>.env</code> server, bukan di sini.' : 'Kredensial hanya disimpan di perangkat ini dan dikirim langsung ke server broker. Kosongkan untuk memakai data demo.';
   $('#saveSet').classList.toggle('hidden', server);
@@ -1514,12 +1511,11 @@ $('#closeSet').onclick = () => $('#settingsModal').classList.add('hidden');
 $('#settingsModal').onclick = e => { if (e.target.id === 'settingsModal') $('#settingsModal').classList.add('hidden'); };
 $('#saveSet').onclick = async () => {
   const g = k => $('#' + k).value.trim();
-  saveCreds({ deriv: { appId: g('derivApp') }, oanda: { apiKey: g('oandaKey'), env: g('oandaEnv') }, forexcom: { username: g('fxUser'), password: $('#fxPass').value, appKey: g('fxKey'), baseUrl: g('fxUrl'), marketIds: g('fxIds') } });
+  saveCreds({ oanda: { apiKey: g('oandaKey'), env: g('oandaEnv') } });
   $('#setStatus').textContent = 'Menguji koneksi…';
   const out = [];
-  for (const b of ['deriv', 'oanda', 'forexcom', 'binance']) {
+  for (const b of ['oanda', 'binance']) {
     const st = (await ds.status())[b];
-    if (b === 'deriv') { try { await ds.candles('deriv', 'XAUUSD', '1h', 2); out.push('Deriv: ✓ terhubung (data publik, tanpa akun)'); } catch (e) { out.push('Deriv: ✗ ' + e.message); } continue; }
     if (b === 'binance') { try { await ds.candles('binance', 'BTCUSDT', '1h', 2); out.push('Binance: ✓ terhubung (data publik, tanpa akun)'); } catch (e) { out.push('Binance: ✗ ' + e.message); } continue; }
     if (st !== 'live') { out.push(`${BROKERS[b]}: demo (belum diisi)`); continue; }
     try { await ds.candles(b, 'EURUSD', '1h', 2); out.push(`${BROKERS[b]}: ✓ terhubung`); } catch (e) { out.push(`${BROKERS[b]}: ✗ ${e.message}`); }

@@ -126,7 +126,7 @@
 
       <!-- ================= JELAJAHI ================= -->
       <section id="pg-explore" class="page">
-        <header class="pg-head"><h1>Jelajahi</h1><span class="spacer"></span><select id="exBroker"><option value="deriv">Deriv</option><option value="oanda">OANDA</option><option value="forexcom">FOREX.com</option><option value="binance">Binance</option></select></header>
+        <header class="pg-head"><h1>Jelajahi</h1><span class="spacer"></span><select id="exBroker"><option value="oanda">OANDA</option><option value="binance">Binance</option></select></header>
         <div id="exploreBody" class="pg-body"></div>
       </section>
 
@@ -201,18 +201,9 @@
     <div class="modal-box settings">
       <div class="panel-head"><h2>Akun Broker</h2><button class="icon-btn" id="closeSet" title="Tutup"></button></div>
       <p id="setNote" class="note"></p>
-      <h3>Deriv</h3>
-      <p class="note">Data forex, emas, indeks &amp; indeks sintetis Deriv bersifat publik — tidak perlu akun. App ID boleh dikosongkan (memakai app ID publik 1089), atau isi app ID milik Anda dari api.deriv.com.</p>
-      <label>App ID (opsional)<input id="derivApp" inputmode="numeric" placeholder="1089" autocomplete="off" /></label>
       <h3>OANDA</h3>
       <label>Token API<input id="oandaKey" type="password" autocomplete="off" /></label>
       <label>Akun<select id="oandaEnv"><option value="practice">Practice (demo)</option><option value="live">Live</option></select></label>
-      <h3>FOREX.com</h3>
-      <label>Username<input id="fxUser" autocomplete="off" /></label>
-      <label>Password<input id="fxPass" type="password" autocomplete="off" /></label>
-      <label>AppKey<input id="fxKey" type="password" autocomplete="off" /></label>
-      <label>Base URL API (opsional)<input id="fxUrl" placeholder="https://ciapi.cityindex.com/TradingAPI" autocomplete="off" /></label>
-      <label>MarketId manual (opsional, JSON)<input id="fxIds" placeholder='{"XAUUSD":401153869}' autocomplete="off" /></label>
       <h3>Binance</h3>
       <p class="note">Data kripto Binance bersifat publik — tidak perlu akun atau API key.</p>
       <button id="saveSet" class="primary">Simpan &amp; uji koneksi</button>

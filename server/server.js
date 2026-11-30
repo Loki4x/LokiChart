@@ -20,10 +20,6 @@ if (fs.existsSync(envFile)) {
 // Kredensial dari .env (versi web/server)
 const cfg = () => ({
   oanda: { apiKey: process.env.OANDA_API_KEY, env: process.env.OANDA_ENV },
-  forexcom: {
-    username: process.env.FOREXCOM_USERNAME, password: process.env.FOREXCOM_PASSWORD,
-    appKey: process.env.FOREXCOM_APPKEY, baseUrl: process.env.FOREXCOM_BASE_URL, marketIds: process.env.FOREXCOM_MARKET_IDS,
-  },
 });
 
 // Cache singkat agar tidak membebani API broker saat polling

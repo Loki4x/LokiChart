@@ -8,7 +8,7 @@ const CATS = [['all', 'Semua'], ['forex', 'Forex'], ['commodity', 'Komoditas'], 
 export class Explore {
   constructor(el, { symbols, fmt, iconHtml, open }) {
     this.el = el; this.symbols = symbols; this.fmt = fmt; this.iconHtml = iconHtml; this.open = open;
-    this.cat = 'all'; this.data = new Map(); this.at = 0; this.broker = 'deriv';
+    this.cat = 'all'; this.data = new Map(); this.at = 0; this.broker = 'oanda';
   }
   async show(broker = this.broker) {
     const changed = broker !== this.broker; this.broker = broker;
@@ -51,7 +51,7 @@ export class Explore {
       <div class="ex-sec"><h3>Penurunan terbesar</h3></div><div class="ex-grid">${dn.map(card).join('')}</div>
       <div class="ex-sec"><h3>Paling volatil (rata-rata rentang 20 hari)</h3></div><div class="ex-grid">${vola.map(card).join('')}</div>
       <div class="ex-sec"><h3>Peta panas hari ini</h3></div><div class="heat">${heat}</div>
-      <p class="note">Berita, kalender ekonomi, dan ide komunitas belum tersedia karena OANDA/FOREX.com tidak menyediakan data tersebut.</p>`;
+      <p class="note">Berita, kalender ekonomi, dan ide komunitas belum tersedia karena OANDA/Binance tidak menyediakan data tersebut.</p>`;
     this.el.querySelectorAll('canvas[data-spark]').forEach(cv => spark(cv, this.data.get(cv.dataset.spark)));
     this.el.onclick = e => {
       const c = e.target.closest('[data-cat]'); if (c) { this.cat = c.dataset.cat; return this.render(); }
@@ -114,7 +114,7 @@ export class MenuPage {
     const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
     this.el.innerHTML = `
       <div class="menu-list">
-        ${item('broker', 'Akun broker', 'Token OANDA & akun FOREX.com', this.api.status())}
+        ${item('broker', 'Akun broker', 'Token OANDA (Binance tanpa akun)', this.api.status())}
       </div>
       <div class="menu-list">
         ${item('theme', 'Tema', '', st.theme === 'dark' ? 'Gelap' : 'Terang')}
@@ -140,7 +140,7 @@ export class MenuPage {
       if (m === 'reset' && confirm('Hapus semua data LokiChart di perangkat ini (gambar, indikator, alarm, daftar pantau, kredensial)?')) { localStorage.clear(); location.reload(); }
       if (m === 'backup') this.backup();
       if (m === 'restore') this.restore();
-      if (m === 'about') this.api.toast(`LokiChart ${VERSION} — data candle OANDA & FOREX.com`);
+      if (m === 'about') this.api.toast(`LokiChart ${VERSION} — data candle OANDA & Binance`);
     };
   }
 }
