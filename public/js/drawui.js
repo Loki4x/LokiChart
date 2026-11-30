@@ -1,5 +1,5 @@
 // Toolbar mengambang untuk gambar terpilih + dialog pengaturan gambar (Corak / Teks / Koordinat / Visibilitas)
-import { TOOLS, opt, defaultLevels, rgba, CH_LV, PF_LV, levelsOf, STAT_ITEMS, statSet, VIS_UNITS, visEntry, lvOf, lvKey, fillOnOf, EW_DEGREES } from './tools.js';
+import { TOOLS, opt, defaultLevels, rgba, CH_LV, PF_LV, levelsOf, STAT_ITEMS, statSet, VIS_UNITS, visEntry, lvOf, lvKey, fillOnOf, EW_DEGREES, FONTS } from './tools.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -384,7 +384,8 @@ export function initDrawUI(ctx) {
     const defSize = ts.size || (t.ownText ? opt(d, 'fontSize') || 14 : 13);
     let body = `<div class="frow"><div class="fctl left">${swatch('text', ts.color || d.style.color)}${sel('tsize', defSize, [8, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v]))}
         ${t.teksNoBI ? '' : `<button class="tbtn ${ts.bold ? 'on' : ''}" data-tb="bold"><b>B</b></button><button class="tbtn ${ts.italic ? 'on' : ''}" data-tb="italic"><i>I</i></button>`}</div></div>
-      <textarea data-f="text" rows="3" placeholder="Tambahkan teks">${esc(d.text || '')}</textarea>`;
+      ${row('Font', `<select data-f="tfont" class="fontsel">${FONTS.map(([k, n, fam]) => `<option value="${k}" ${(ts.font || '') === k ? 'selected' : ''} style='font-family:${fam}'>${n}</option>`).join('')}</select>`)}
+      <textarea data-f="text" rows="3" placeholder="Tambahkan teks" style='font-family:${FONTS.find(f => f[0] === (ts.font || ''))?.[2] || 'inherit'}'>${esc(d.text || '')}</textarea>`;
     if (t.teksUi) body += specItems(d, t.teksUi);
     if (t.teksAlign) body += row('Perataan teks', sel('valign', ts.valign || 'top', [['top', 'Teratas'], ['middle', 'Tengah']]));
     else if (!t.needsText && !t.ownText) {
@@ -536,6 +537,7 @@ export function initDrawUI(ctx) {
       else if (f?.startsWith('visx_')) d.vis = { ...(d.vis || {}), [f.slice(5)]: el.checked };
       else if (f === 'text') d.text = el.value;
       else if (f === 'tsize') d.textStyle = { ...(d.textStyle || {}), size: +el.value };
+      else if (f === 'tfont') { d.textStyle = { ...(d.textStyle || {}), font: el.value || undefined }; const fam = FONTS.find(x => x[0] === el.value)?.[2]; const ta = dlg.querySelector('textarea[data-f=text]'); if (ta) ta.style.fontFamily = fam || 'inherit'; el.style.fontFamily = fam || 'inherit'; }
       else if (['valign', 'halign', 'orient'].includes(f)) d.textStyle = { ...(d.textStyle || {}), [f]: el.value };
       else if (el.dataset.lvOn != null || el.dataset.lvV != null || el.dataset.lvDash != null) {
         d.opt.levels ||= clone(defLevels(d));

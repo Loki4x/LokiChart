@@ -503,9 +503,12 @@ function curveExt(g, P, d) {
   if ((ext === 'right' || ext === 'both') && P.length > 1) { const n = P.length; g.ray(P[n - 1], { x: 2 * P[n - 1].x - P[n - 2].x, y: 2 * P[n - 1].y - P[n - 2].y }); }
 }
 
+// ---------- Font teks gambar: bawaan + font tambahan (public/fonts) ----------
+export const FONTS = [['', 'Bawaan', 'system-ui, sans-serif'], ['alegreya', 'Alegreya Sans SC Black', '"Alegreya Sans SC Black", system-ui, sans-serif'], ['jmh', 'JMH Typewriter', '"JMH Typewriter", monospace']];
+export const fontFam = ts => (FONTS.find(f => f[0] === (ts?.font || '')) || FONTS[0])[2];
 // ---------- Anotasi: kotak teks (warna/ukuran/B/I, latar, batas, pembungkus teks) ----------
 const UI_TXTBOX = [['oc', 'bg', 'Latar', 'bgOn'], ['oc', 'bd', 'Batas', 'bdOn'], ['chk', 'wrap', 'Pembungkus Teks']];
-const txtFont = d => { const ts = d.textStyle || {}; return `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || opt(d, 'fontSize') || 14}px system-ui`; };
+const txtFont = d => { const ts = d.textStyle || {}; return `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || opt(d, 'fontSize') || 14}px ${fontFam(ts)}`; };
 const labelFont = d => `${opt(d, 'labelItalic') ? 'italic ' : ''}${opt(d, 'labelBold') ? 'bold ' : ''}${opt(d, 'fontSize')}px system-ui`;
 function wrapLines(text, size, maxW) {
   const cw = size * 0.56, maxC = Math.max(4, Math.floor(maxW / cw)), out = [];
@@ -523,7 +526,7 @@ function textBox(g, d, x, y, o = {}) {
   const ts = d.textStyle || {}, size = ts.size || opt(d, 'fontSize') || 14, font = o.font || txtFont(d);
   const empty = !d.text && !o.lines;
   let lines = o.lines || (d.text ? (opt(d, 'wrap') ? wrapLines(d.text, size, 220) : d.text.split('\n')) : ['Tambahkan teks']);
-  const lh = size + 4, pad = o.pad ?? 4, w = Math.max(...lines.map(l => l.length)) * size * 0.56 + pad * 2, h = lines.length * lh + pad * 2 - 4;
+  const lh = size + 4, pad = o.pad ?? 4, cwk = ts.font === 'jmh' ? 0.62 : 0.56, w = Math.max(...lines.map(l => l.length)) * size * cwk + pad * 2, h = lines.length * lh + pad * 2 - 4;
   const x0 = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x, y0 = o.valign === 'bottom' ? y - h : o.valign === 'middle' ? y - h / 2 : y;
   const r = { x0, y0, x1: x0 + w, y1: y0 + h };
   const rect = [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + h }, { x: x0, y: y0 + h }];

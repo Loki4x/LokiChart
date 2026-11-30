@@ -1,6 +1,6 @@
 // Mesin chart berbasis Canvas: candle, sumbu, crosshair, zoom/geser, indikator, dan alat gambar.
 import { Geo, render, hit, roundRect } from './geo.js';
-import { TOOLS, visAllows } from './tools.js';
+import { TOOLS, visAllows, fontFam } from './tools.js';
 import { INDICATORS, indicatorLabel } from './indicators.js';
 
 const AXIS_W = 74, TIME_H = 26;
@@ -329,7 +329,7 @@ export class Chart {
     // teks tambahan (tab "Teks" di pengaturan gambar)
     if (d.text && !tool.needsText && !tool.ownText && P.length) {
       const ts = d.textStyle || {};
-      const font = `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || 13}px system-ui`;
+      const font = `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || 13}px ${fontFam(ts)}`;
       let x, y, align = ts.halign || 'center';
       let rot = 0;
       const lh = (ts.size || 13) + 4, gap = (ts.size || 13) / 2 + 6;

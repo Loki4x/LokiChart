@@ -465,3 +465,8 @@ label.chk.dis { color: var(--muted); }
 .vp-tabs button { border: 0; background: transparent; padding: 12px 4px; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; color: var(--text); }
 .vp-tabs button.on { border-bottom-color: #2962ff; color: #2962ff; font-weight: 600; }
 .vcur { font-size: 22px; margin-right: 8px; }
+
+/* ---------- Font tambahan untuk teks gambar ---------- */
+@font-face { font-family: 'Alegreya Sans SC Black'; src: url('../fonts/AlegreyaSansSC-Black.ttf') format('truetype'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'JMH Typewriter'; src: url('../fonts/JMH_Typewriter.ttf') format('truetype'); font-display: swap; }
+.fontsel { min-width: 190px; }

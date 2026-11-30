@@ -1023,6 +1023,11 @@ async function bgPull() {
   toast(`${tr.length} peringatan terpicu saat aplikasi ditutup — lihat Peringatan › Log`, 6000);
 }
 window.addEventListener('lc-redraw', () => { for (const c of allCharts()) c.invalidate(); });
+// muat font tambahan lebih awal; gambar ulang chart setelah font siap
+if (document.fonts) {
+  document.fonts.addEventListener?.('loadingdone', () => window.dispatchEvent(new Event('lc-redraw')));
+  Promise.all(['12px "Alegreya Sans SC Black"', '12px "JMH Typewriter"'].map(f => document.fonts.load(f).catch(() => null))).then(() => window.dispatchEvent(new Event('lc-redraw')));
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden) bgSync(); else bgPull(); });
 function syncAlerts() {
   for (const p of panes) { p.chart.alerts = alerts.filter(a => !a.drawId && a.symbol === p.cfg.symbol && a.broker === p.cfg.broker); p.chart.invalidate(); }
