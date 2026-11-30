@@ -199,7 +199,7 @@ export function initDrawUI(ctx) {
   let orig = null, cur = null, tab = 'corak';
   const PF_IDS = ['pitchfork', 'schiff', 'modschiff', 'insidepf'];
   const ALL_TABS = ['corak', 'teks', 'koordinat', 'visibilitas'];
-  const TAB_NAMES = { corak: 'Corak', teks: 'Teks', koordinat: 'Koordinat', visibilitas: 'Visibilitas' };
+  const TAB_NAMES = { input: 'Input', corak: 'Corak', teks: 'Teks', koordinat: 'Koordinat', visibilitas: 'Visibilitas' };
   // isi dialog per jenis alat (mengikuti video Peralatan Tren)
   function specOf(id) {
     const t = TOOLS[id];
@@ -237,7 +237,7 @@ export function initDrawUI(ctx) {
   function statsLabel(d) {
     const st = statSet(d);
     if (!st.size) return 'Tersembunyi';
-    const names = STAT_ITEMS.filter(([k]) => st.has(k)).map(x => x[1]);
+    const names = (TOOLS[d.tool].statItems || STAT_ITEMS).filter(([k]) => st.has(k)).map(x => x[1]);
     return names.length <= 2 ? names.join(', ') : `${names.length} dipilih`;
   }
   const statsBlock = d => `<div class="fsec">INFO</div>
@@ -265,7 +265,7 @@ export function initDrawUI(ctx) {
   };
   function specBody(d) {
     const dashSel = (key, val) => sel(key, dashKey(val), DASHES.map(([k, , n]) => [k, n]));
-    return TOOLS[d.tool].ui.map(([k, a1, a2, a3]) => {
+    return TOOLS[d.tool].ui.map(([k, a1, a2, a3, a4]) => {
       switch (k) {
         case 'trend': return `<div class="frow"><span>${chk('trendOn', opt(d, 'trendOn'), a1 || 'Garis tren')}</span><div class="fctl">${swatch('trend', opt(d, 'trendColor'))}${dashSel('trendDash', opt(d, 'trendDash'))}</div></div>`;
         case 'levelLine': return row('Garis Level', dashSel('dash', d.style.dash) + sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px'])));
@@ -286,6 +286,13 @@ export function initDrawUI(ctx) {
         case 'log': return `<label class="chk dis"><input type="checkbox" disabled> Level fib berbasis skala log</label>`;
         case 'chk': return chk(a1, opt(d, a1), a2);
         case 'color': return row(a1, swatch('line', d.style.color, d.style.alpha));
+        case 'oc': return a3 ? `<div class="frow"><span>${chk(a3, opt(d, a3), a2)}</span><div class="fctl">${swatch('o:' + a1, opt(d, a1))}</div></div>` : row(a2, swatch('o:' + a1, opt(d, a1)));
+        case 'oc2': { const sw = swatch('o:' + a1, opt(d, a1)) + swatch('o:' + a2, opt(d, a2)); return a4 ? `<div class="frow"><span>${chk(a4, opt(d, a4), a3)}</span><div class="fctl">${sw}</div></div>` : row(a3, sw); }
+        case 'selO': return row(a2, sel(a1, opt(d, a1), a3));
+        case 'numO': return row(a2, `<input type="number" step="any" inputmode="decimal" data-f="${a1}" value="${opt(d, a1)}" class="num">`);
+        case 'rangeO': { const v = Math.round(opt(d, a1) * 100); return row(a2, `<input type="range" min="0" max="100" value="${v}" data-f="${a1}" class="alpha"><b class="pv">${v}%</b>`); }
+        case 'statsMulti': return row('Statistik', `<button class="selbtn" data-x="stats">${esc(statsLabel(d))} ▾</button>`);
+        case 'textRow': return row(a1, swatch('o:' + (a2 || 'textColor'), opt(d, a2 || 'textColor')) + sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v])));
         case 'waveLine': return `<div class="frow"><span>${chk('waveOn', opt(d, 'waveOn'), 'Gelombang')}</span><div class="fctl">${dashSel('dash', d.style.dash)}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}</div></div>`;
         case 'degree': return row('Derajat', sel('degree', opt(d, 'degree'), EW_DEGREES.map(x => [x[0], x[0]])));
         case 'patLabel': return row('Label', `${swatch('label', opt(d, 'labelColor'))}${sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v]))}<button class="tbtn ${opt(d, 'labelBold') ? 'on' : ''}" data-ob="labelBold"><b>B</b></button><button class="tbtn ${opt(d, 'labelItalic') ? 'on' : ''}" data-ob="labelItalic"><i>I</i></button>`);
@@ -297,6 +304,24 @@ export function initDrawUI(ctx) {
           return row('Rasio Harga/Bar', `<input type="number" step="any" inputmode="decimal" data-ratio value="${bars ? +(Math.abs(p1.p - p0.p) / bars).toPrecision(6) : ''}">`);
         }
         case 'rangeRatio': return `<div class="frow"><span>${chk('rangeOn', opt(d, 'rangeOn'), 'Rentang dan rasio')}</span><div class="fctl">${sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24].map(v => [v, v]))}<button class="tbtn ${opt(d, 'rangeBold') ? 'on' : ''}" data-ob="rangeBold"><b>B</b></button><button class="tbtn ${opt(d, 'rangeItalic') ? 'on' : ''}" data-ob="rangeItalic"><i>I</i></button></div></div>`;
+      }
+      return '';
+    }).join('');
+  }
+  // tab Input (Posisi, Ghost Feed, VWAP, Profil Volume)
+  function inputBody(d) {
+    const c = ctx.chart(), t = TOOLS[d.tool], tick = 10 ** -c.digits;
+    const num = (key, val, step = 'any') => `<input type="number" step="${step}" inputmode="decimal" data-f="${key}" value="${val}" class="num">`;
+    return (t.inputUi || []).map(([k, a1, a2, a3, a4]) => {
+      switch (k) {
+        case 'sec': return `<div class="fsec">${a1}</div>`;
+        case 'num': return row(a2, num(a1, opt(d, a1)));
+        case 'numSel': return row(a2, num(a1, opt(d, a1)) + sel(a3, opt(d, a3), a4));
+        case 'selO': return row(a2, sel(a1, opt(d, a1), a3));
+        case 'chk': return chk(a1, opt(d, a1), a2);
+        case 'ptPrice': return d.points[a1] ? row(a2, `<input type="number" step="any" inputmode="decimal" data-pp="${a1}" value="${+d.points[a1].p.toFixed(c.digits)}" class="num">`) : '';
+        case 'ptTick': return d.points[a1] ? row(a2, `<input type="number" step="1" inputmode="numeric" data-ptick="${a1}" value="${Math.round(Math.abs(d.points[a1].p - d.points[0].p) / tick)}" class="num">`) : '';
+        case 'bandRow': return `<div class="frow"><span>${chk(`b${a1}On`, opt(d, `b${a1}On`), `Pengganda Pita #${a1}`)}</span><div class="fctl">${num(`b${a1}`, opt(d, `b${a1}`))}</div></div>`;
       }
       return '';
     }).join('');
@@ -394,10 +419,10 @@ export function initDrawUI(ctx) {
   function renderSettings() {
     const d = cur, t = TOOLS[d.tool], sp = specOf(d.tool);
     if (!sp.tabs.includes(tab)) tab = sp.tabs[0];
-    const body = tab === 'corak' ? corakBody(d, sp.kind) : tab === 'teks' ? teksBody(d, sp.kind) : tab === 'koordinat' ? koordinatBody(d, sp.kind) : visBody(d);
+    const body = tab === 'input' ? inputBody(d) : tab === 'corak' ? corakBody(d, sp.kind) : tab === 'teks' ? teksBody(d, sp.kind) : tab === 'koordinat' ? koordinatBody(d, sp.kind) : visBody(d);
     const scroll = dlg.querySelector('.ds-body')?.scrollTop || 0;
     dlg.querySelector('.ds-box').innerHTML = `
-      <div class="panel-head"><h2><span>${esc(d.name || t.name)}</span> <button class="icon-btn sm" data-x="rename" title="Ganti nama">${icon(IC.edit)}</button></h2><button class="icon-btn" data-x="cancel" title="Tutup">${icon(IC.close)}</button></div>
+      <div class="panel-head"><h2><span>${esc(d.name || t.dlgName || t.name)}</span> <button class="icon-btn sm" data-x="rename" title="Ganti nama">${icon(IC.edit)}</button></h2><button class="icon-btn" data-x="cancel" title="Tutup">${icon(IC.close)}</button></div>
       <div class="dtabs">${sp.tabs.map(k => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${TAB_NAMES[k]}</button>`).join('')}</div>
       <div class="ds-body">${body}</div>
       <div class="ds-foot"><button class="ghost" data-x="tpl">Template ▾</button><span class="spacer"></span><button class="ghost" data-x="cancel">Batal</button><button class="primary" data-x="ok">Ok</button></div>`;
@@ -414,7 +439,7 @@ export function initDrawUI(ctx) {
     if (x === 'tpl') return templateMenu(xb, cur, renderSettings);
     if (x === 'stats') {
       const st = statSet(cur);
-      return openPop(xb, STAT_ITEMS.map(([k, n]) => `<label class="mi chk"><input type="checkbox" data-st="${k}" ${st.has(k) ? 'checked' : ''}> ${n}</label>`).join(''), ev => {
+      return openPop(xb, (TOOLS[cur.tool].statItems || STAT_ITEMS).map(([k, n]) => `<label class="mi chk"><input type="checkbox" data-st="${k}" ${st.has(k) ? 'checked' : ''}> ${n}</label>`).join(''), ev => {
         if (ev.type !== 'input' || !ev.target.matches('[data-st]')) return;
         live(d => { d.opt ||= {}; d.opt.statItems = [...popover.querySelectorAll('[data-st]')].filter(i => i.checked).map(i => i.dataset.st); delete d.opt.stats; });
         xb.textContent = statsLabel(cur) + ' ▾';
@@ -439,7 +464,7 @@ export function initDrawUI(ctx) {
       const lvAt = d => { d.opt ||= {}; d.opt.levels ||= clone(defLevels(d)); return d.opt.levels[+k.slice(2)]; };
       const OPTC = { trend: 'trendColor', grid: 'gridColor', angle: 'angleColor', label: 'labelColor' };
       const gk = k.startsWith('g:') ? k.split(':') : null;
-      const curCol = gk ? (lvOf(cur, gk[1])[+gk[2]].color || cur.style.color) : OPTC[k] ? opt(cur, OPTC[k]) : k === 'line' ? cur.style.color : k === 'text' ? (cur.textStyle?.color || cur.style.color) : k === 'fill' ? (cur.style.fill || cur.style.color)
+      const curCol = k.startsWith('o:') ? opt(cur, k.slice(2)) : gk ? (lvOf(cur, gk[1])[+gk[2]].color || cur.style.color) : OPTC[k] ? opt(cur, OPTC[k]) : k === 'line' ? cur.style.color : k === 'text' ? (cur.textStyle?.color || cur.style.color) : k === 'fill' ? (cur.style.fill || cur.style.color)
         : k === 'median' ? opt(cur, 'medianColor') : k === 'one' ? (cur.opt?.oneColorVal || cur.style.color) : (levelsOf(cur, defLevels(cur))[+k.slice(2)].color || cur.style.color);
       colorPop(sw, curCol, k === 'line' ? (cur.style.alpha ?? 1) : null, v => {
         live(d => {
@@ -447,6 +472,7 @@ export function initDrawUI(ctx) {
           if (k === 'line') { if (v.color) d.style.color = v.color; if (v.alpha != null) d.style.alpha = v.alpha; }
           else if (k === 'text') d.textStyle = { ...(d.textStyle || {}), color: v.color };
           else if (k === 'fill') { d.style.fill = rgba(v.color, 0.2); d.style.fillOn = true; }
+          else if (k.startsWith('o:')) d.opt[k.slice(2)] = v.color;
           else if (gk) { const lv = d.opt[lvKey(gk[1])] ||= lvOf(d, gk[1]); lv[+gk[2]].color = v.color; }
           else if (OPTC[k]) d.opt[OPTC[k]] = v.color;
           else if (k === 'median') d.opt.medianColor = v.color;
@@ -501,7 +527,16 @@ export function initDrawUI(ctx) {
       } else if (el.dataset.pp != null) { const v = parseFloat(el.value); if (isFinite(v)) d.points[+el.dataset.pp].p = v; }
       else if (el.dataset.pb != null) { const v = parseInt(el.value, 10); if (isFinite(v)) d.points[+el.dataset.pb].t = c.iToT(v); }
       else if (el.dataset.choff != null) { const v = parseFloat(el.value); if (isFinite(v)) d.points[2].p += v - channelOffset(d); }
+      else if (el.dataset.ptick != null) {
+        const k = +el.dataset.ptick, v = parseFloat(el.value), tick = 10 ** -c.digits, p0 = d.points[0].p, cur2 = d.points[k].p;
+        const side = cur2 !== p0 ? Math.sign(cur2 - p0) : (k === 1 ? 1 : -1) * (d.tool === 'shortpos' ? -1 : 1);
+        if (isFinite(v)) d.points[k].p = p0 + side * Math.abs(v) * tick;
+      }
+      else if (f && el.type === 'number') { const v = parseFloat(el.value); if (isFinite(v)) d.opt[f] = v; }
+      else if (f && el.type === 'range') { d.opt[f] = el.value / 100; const b = el.nextElementSibling; if (b) b.textContent = el.value + '%'; }
+      else if (f && el.tagName === 'SELECT') d.opt[f] = el.value;
     });
+    if (type === 'change' && tab === 'input' && (el.dataset.pp != null || el.dataset.ptick != null)) renderSettings();
   }
   // baris visibilitas: centang + angka min + slider ganda + angka maks
   function onVis(el, type) {

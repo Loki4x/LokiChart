@@ -628,6 +628,7 @@ function renderToolGrid() {
   } else {
     const ids = Object.keys(TOOLS).filter(id => {
       const t = TOOLS[id];
+      if (t.temp) return false;
       if (q) return t.name.toLowerCase().includes(q);
       if (state.panelTab === 'favorit') return state.favorites.includes(id);
       return t.cat === state.panelTab;

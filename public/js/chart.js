@@ -214,7 +214,7 @@ export class Chart {
   }
   ctxApi() {
     return {
-      fmt: p => this.fmt(p), dur: b => this.dur(b), plot: this.plot, pip: 10 ** -Math.max(0, this.digits - 1),
+      fmt: p => this.fmt(p), dur: b => this.dur(b), plot: this.plot, tick: 10 ** -this.digits, date: t => this._ft(t), pip: 10 ** -Math.max(0, this.digits - 1),
       ix: i => this.ix(i), xi: x => this.xi(x), py: p => this.py(p), yp: y => this.yp(y),
       bars: (i0, i1) => {
         const a = Math.max(0, Math.ceil(i0)), b = Math.min(this.candles.length - 1, Math.floor(i1));
@@ -469,6 +469,7 @@ export class Chart {
       if (!s) { this.invalidate(); return; }
       d.text = s;
     }
+    tool.onCreate?.(d, this);
     this.snapshot();
     this.drawings.push(d);
     if (!tool.temp) { this.selected = d; this.emit('select', d); }

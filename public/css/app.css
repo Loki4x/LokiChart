@@ -439,3 +439,5 @@ body:not(.replaying) #tradePanel { display: none; }
 .glv .lvrow .swatch { flex: none; }
 .ds-body input[type=range].alpha { width: 120px; accent-color: #2962ff; }
 label.chk.dis { color: var(--muted); }
+.ds-body input.num { width: 110px; }
+.ds-body .frow .fctl .swatch + .swatch { margin-left: 2px; }

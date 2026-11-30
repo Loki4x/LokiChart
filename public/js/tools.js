@@ -150,7 +150,6 @@ export const CATEGORIES = [
   ['fib', 'Gann dan Fibonacci'],
   ['motif', 'Motif'],
   ['proyeksi', 'Proyeksi dan Pengukuran'],
-  ['volume', 'Berbasis Volume'],
   ['kuas', 'Kuas'],
   ['teks', 'Teks dan Catatan'],
   ['bentuk', 'Bentuk'],
@@ -204,6 +203,7 @@ const STAT_MODE = { hidden: [], compact: ['price', 'pct'], values: ['price', 'pc
 export function statSet(d) {
   const it = d.opt?.statItems;
   if (it) return new Set(it);
+  if (TOOLS[d.tool].statDef) return new Set(TOOLS[d.tool].statDef);
   return new Set(STAT_MODE[opt(d, 'stats')] || []);
 }
 
@@ -367,6 +367,125 @@ function gannSquare(free) {
       g.text(xl - 4, yb + 10, c.fmt(dp), { ...o2, align: 'right' });
       g.text(xr + 4, yb + 10, bars ? String(+(Math.abs(dp) / bars).toPrecision(6)) : '–', { ...o2 });
     }
+  };
+}
+
+// ---------- Proyeksi & Pengukuran (seperti TradingView) ----------
+const hexRgb = h => { const m = /^#([0-9a-f]{6})$/i.exec(h || ''); if (!m) return [41, 98, 255]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const fmtVol = v => { const a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : (+v.toFixed(2)).toString(); };
+const fmtThou = (v, k = 0) => v.toLocaleString('id-ID', { minimumFractionDigits: k, maximumFractionDigits: k });
+const CCY = ['Bawaan', 'USD', 'EUR', 'AUD', 'GBP', 'NZD', 'CAD', 'CHF', 'HKD', 'JPY', 'NOK', 'RUB', 'SEK', 'SGD', 'TRY', 'ZAR', 'BTC', 'ETH', 'MYR', 'KRW', 'USDT', 'INR'].map(x => [x === 'Bawaan' ? 'default' : x, x]);
+const POS_STATS = [['ticks', 'Offset harga TP/SL (tick)'], ['pct', 'Persentase'], ['pips', 'Pip'], ['amount', 'Jumlah'], ['pnl', 'PnL terbuka'], ['qty', 'Kuantitas'], ['rr', 'Rasio risk/reward']];
+const POS_SPEC = {
+  tabs: ['input', 'corak', 'visibilitas'], statItems: POS_STATS, statDef: POS_STATS.map(x => x[0]),
+  defOpt: { acct: 1000, ccy: 'default', lot: 1, risk: 25, riskUnit: 'pct', lev: 1, qtyPrec: 'default', stopFill: '#f23645', tgtFill: '#089981', textColor: '#ffffff', fontSize: 12, priceLabels: true, compact: false, alwaysStats: false },
+  inputUi: [['numSel', 'acct', 'Ukuran akun', 'ccy', CCY], ['num', 'lot', 'Ukuran lot'], ['numSel', 'risk', 'Risiko', 'riskUnit', [['pct', '%'], ['amt', 'Jumlah']]], ['ptPrice', 0, 'Harga entri'], ['num', 'lev', 'Leverage'],
+    ['sec', 'LEVEL PROFIT'], ['ptTick', 1, 'Tick'], ['ptPrice', 1, 'Harga'], ['sec', 'LEVEL STOP'], ['ptTick', 2, 'Tick'], ['ptPrice', 2, 'Harga'],
+    ['selO', 'qtyPrec', 'KUANTITAS presisi', [['default', 'Bawaan'], ['0', 'Bilangan bulat'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => [String(k), `${k} desimal`])]]],
+  ui: [['line', 'Garis'], ['oc', 'stopFill', 'Warna stop'], ['oc', 'tgtFill', 'Warna target'], ['textRow', 'Teks'], ['chk', 'priceLabels', 'Label harga'], ['sec', 'INFO'], ['statsMulti'],
+    ['chk', 'compact', 'Mode statistik ringkas'], ['chk', 'alwaysStats', 'Selalu tampilkan statistik']],
+};
+// ---------- Profil volume (FRVP / AVP) ----------
+const VP_DEF = { layout: 'rows', rowSize: 24, volMode: 'updown', vaPct: 70, extendRight: false, profileOn: true, valuesOn: false, valuesCol: '#131722', widthPct: 30,
+  upCol: '#26c6da', dnCol: '#f06292', vaUpCol: '#26c6da', vaDnCol: '#f06292', vahOn: false, vahCol: '#131722', valOn: false, valCol: '#131722', pocOn: true, pocCol: '#131722',
+  devPocOn: false, devPocCol: '#787b86', devVaOn: false, devVaCol: '#4dd0e1', boxOn: true, boxCol: '#2962ff' };
+const VP_INPUT = [['selO', 'layout', 'Layout Baris', [['rows', 'Jumlah Baris'], ['ticks', 'Tick Per Baris']]], ['num', 'rowSize', 'Besar Baris'],
+  ['selO', 'volMode', 'Volume', [['updown', 'Naik/Turun'], ['total', 'Total'], ['delta', 'Delta']]], ['num', 'vaPct', 'Volume Area Nilai']];
+const VP_UI = [['chk', 'profileOn', 'Profil Volume'], ['oc', 'valuesCol', 'Nilai', 'valuesOn'], ['numO', 'widthPct', 'Lebar (% dari Kotak)'], ['selO', 'place', 'Penempatan', [['left', 'Kiri'], ['right', 'Kanan']]],
+  ['oc', 'upCol', 'Volume Naik'], ['oc', 'dnCol', 'Volume Turun'], ['oc', 'vaUpCol', 'Area Nilai Naik'], ['oc', 'vaDnCol', 'Area Nilai Turun'],
+  ['oc', 'vahCol', 'VAH', 'vahOn'], ['oc', 'valCol', 'VAL', 'valOn'], ['oc', 'pocCol', 'POC', 'pocOn'], ['oc', 'devPocCol', 'POC Berjalan', 'devPocOn'], ['oc', 'devVaCol', 'VA Berjalan', 'devVaOn'], ['oc', 'boxCol', 'Kotak Histogram', 'boxOn']];
+function vaRange(tot, poc, pctV) {
+  const all = tot.reduce((s2, v) => s2 + v, 0);
+  let va = tot[poc], lo = poc, hi = poc;
+  while (va < all * pctV && (lo > 0 || hi < tot.length - 1)) {
+    const nl = lo > 0 ? tot[lo - 1] : -1, nh = hi < tot.length - 1 ? tot[hi + 1] : -1;
+    if (nh >= nl) va += tot[++hi]; else va += tot[--lo];
+  }
+  return [lo, hi];
+}
+function volProfile(g, c, d, i0, i1, x0, x1) {
+  const bars = c.bars(i0, i1);
+  if (opt(d, 'extendRight')) x1 = Math.max(x1, c.plot.w);
+  if (!bars.length) return;
+  let lo = Infinity, hi = -Infinity;
+  for (const k of bars) { lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); }
+  const rows = Math.max(1, Math.min(500, opt(d, 'layout') === 'ticks' ? Math.ceil((hi - lo) / (Math.max(1, opt(d, 'rowSize')) * c.tick)) : Math.round(opt(d, 'rowSize')) || 24));
+  const step = (hi - lo) / rows || 1, up = new Array(rows).fill(0), dn = new Array(rows).fill(0);
+  const mode = opt(d, 'volMode'), vaP = opt(d, 'vaPct') / 100, dev = opt(d, 'devPocOn') || opt(d, 'devVaOn');
+  const dPoc = [], dVah = [], dVal = [];
+  const rowY = r => c.py(lo + r * step);
+  for (const k of bars) {
+    const r0 = Math.max(0, Math.floor((k.l - lo) / step)), r1 = Math.min(rows - 1, Math.floor((k.h - lo) / step));
+    const share = (k.v || 1) / (r1 - r0 + 1);
+    for (let r = r0; r <= r1; r++) (k.c >= k.o ? up : dn)[r] += share;
+    if (dev) {
+      const t = up.map((v, r) => v + dn[r]), p = t.indexOf(Math.max(...t)), [l2, h2] = vaRange(t, p, vaP), x = c.ix(k.i);
+      dPoc.push({ x, y: rowY(p + 0.5) }); dVah.push({ x, y: rowY(h2 + 1) }); dVal.push({ x, y: rowY(l2) });
+    }
+  }
+  const tot = up.map((v, r) => v + dn[r]);
+  const size = mode === 'delta' ? up.map((v, r) => Math.abs(v - dn[r])) : tot;
+  const max = Math.max(...size) || 1, poc = tot.indexOf(Math.max(...tot)), [vl, vh] = vaRange(tot, poc, vaP);
+  const yT = rowY(rows), yB = rowY(0);
+  if (opt(d, 'boxOn')) g.area([{ x: x0, y: yT }, { x: x1, y: yT }, { x: x1, y: yB }, { x: x0, y: yB }], rgba(opt(d, 'boxCol'), 0.06));
+  if (opt(d, 'profileOn')) {
+    const W = Math.max(20, (x1 - x0) * opt(d, 'widthPct') / 100), right = opt(d, 'place') === 'right', sx = right ? -1 : 1, bx = right ? x1 : x0;
+    const bar = (from, w, y0, y1, col) => w > 0 && g.area([{ x: bx + sx * from, y: y0 }, { x: bx + sx * (from + w), y: y0 }, { x: bx + sx * (from + w), y: y1 }, { x: bx + sx * from, y: y1 }], col);
+    for (let r = 0; r < rows; r++) {
+      const y0 = rowY(r + 1) + 1, y1 = rowY(r) - 1, inVA = r >= vl && r <= vh, al = inVA ? 0.75 : 0.35;
+      const cu = rgba(opt(d, inVA ? 'vaUpCol' : 'upCol'), al), cd = rgba(opt(d, inVA ? 'vaDnCol' : 'dnCol'), al);
+      if (mode === 'updown') { const wu = (up[r] / max) * W, wd = (dn[r] / max) * W; bar(0, wu, y0, y1, cu); bar(wu, wd, y0, y1, cd); }
+      else if (mode === 'total') bar(0, (tot[r] / max) * W, y0, y1, cu);
+      else bar(0, (size[r] / max) * W, y0, y1, up[r] >= dn[r] ? cu : cd);
+      if (opt(d, 'valuesOn')) g.text(bx + sx * ((size[r] / max) * W + 4), (y0 + y1) / 2, fmtVol(mode === 'delta' ? up[r] - dn[r] : tot[r]), { align: right ? 'right' : 'left', color: opt(d, 'valuesCol'), font: '9px system-ui', dash: [] });
+    }
+  }
+  const lineAt = (y, key) => { g.seg({ x: x0, y }, { x: x1, y }, { color: opt(d, key), width: 1, dash: [] }); if (opt(d, 'axisLabels')) g.text(c.plot.w - 2, y, c.fmt(c.yp(y)), { align: 'right', color: '#fff', bg: opt(d, key), font: '10px system-ui', dash: [] }); };
+  if (opt(d, 'vahOn')) lineAt(rowY(vh + 1), 'vahCol');
+  if (opt(d, 'valOn')) lineAt(rowY(vl), 'valCol');
+  if (opt(d, 'pocOn')) lineAt(rowY(poc + 0.5), 'pocCol');
+  if (opt(d, 'devPocOn') && dPoc.length > 1) g.poly(dPoc, { color: opt(d, 'devPocCol'), width: 1 });
+  if (opt(d, 'devVaOn') && dVah.length > 1) { g.poly(dVah, { color: opt(d, 'devVaCol'), width: 1 }); g.poly(dVal, { color: opt(d, 'devVaCol'), width: 1 }); }
+}
+// ---------- Rentang harga / tanggal ----------
+const RANGE_STATS = {
+  price: [['price', 'Rentang harga'], ['pct', 'Perubahan persentase'], ['ticks', 'Perubahan pip/tick']],
+  date: [['bars', 'Rentang bar'], ['time', 'Rentang tanggal/waktu'], ['vol', 'Volume']],
+};
+RANGE_STATS.both = [...RANGE_STATS.price, ...RANGE_STATS.date];
+const RANGE_UI = both => [['line', 'Garis'], ...(both ? [['oc', 'borderCol', 'Batas', 'borderOn']] : []), ['fillC'], ...(both ? [] : [['extend']]), ['sec', 'INFO'], ['statsMulti'],
+  ['textRow', 'Label', 'labelColor'], ['oc', 'labelBg', 'Latar Belakang Label', 'labelBgOn']];
+function rangeTool(price, date) {
+  return (g, [a, b], d, c) => {
+    if (!b) return;
+    let x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+    const ext = opt(d, 'extend');
+    if (price && !date) { if (ext === 'left' || ext === 'both') x0 = -1e5; if (ext === 'right' || ext === 'both') x1 = 1e5; }
+    if (date && !price) { if (ext === 'left' || ext === 'both') y0 = -1e5; if (ext === 'right' || ext === 'both') y1 = 1e5; }
+    const rect = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    g.area(rect, fillOf(d, 0.2));
+    if (opt(d, 'borderOn')) g.poly([...rect, rect[0]], { color: opt(d, 'borderCol'), width: 1, dash: [] });
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (price) {
+      if (!date) g.seg({ x: x0, y: a.y }, { x: x1, y: a.y }).seg({ x: x0, y: b.y }, { x: x1, y: b.y });
+      g.seg({ x: mx, y: a.y }, { x: mx, y: b.y }).arrowHead({ x: mx, y: a.y }, { x: mx, y: b.y }, 8, { dash: [] });
+    }
+    if (date) {
+      if (!price) g.seg({ x: a.x, y: y0 }, { x: a.x, y: y1 }).seg({ x: b.x, y: y0 }, { x: b.x, y: y1 });
+      g.seg({ x: a.x, y: my }, { x: b.x, y: my }).arrowHead({ x: a.x, y: my }, { x: b.x, y: my }, 8, { dash: [] });
+    }
+    const st = statSet(d), dp = b.p - a.p, bars = Math.round(b.i - a.i);
+    const l1 = [], l2 = [], l3 = [];
+    if (price && st.has('price')) l1.push(c.fmt(dp));
+    if (price && st.has('pct')) l1.push(`(${pct(a.p, b.p).toFixed(2)}%)`);
+    if (price && st.has('ticks')) l1.push(fmtThou(dp / c.tick / 10, 1));
+    if (date && st.has('bars')) l2.push(`${bars} bar`);
+    if (date && st.has('time')) l2.push(c.dur(bars));
+    if (date && st.has('vol')) l3.push(`Vol ${fmtVol(c.bars(Math.min(a.i, b.i), Math.max(a.i, b.i)).reduce((s2, k) => s2 + (k.v || 0), 0))}`);
+    const lines = [l1.join(' '), l2.join(', '), l3.join('')].filter(Boolean);
+    const below = !price || b.y >= a.y, fs = opt(d, 'fontSize') + 4;
+    const by = below ? Math.max(a.y, b.y) + 14 : Math.min(a.y, b.y) - 14 - (lines.length - 1) * fs;
+    lines.forEach((t, k) => g.text((a.x + b.x) / 2, by + k * fs, t, { align: 'center', color: opt(d, 'labelColor'), bg: opt(d, 'labelBgOn') ? opt(d, 'labelBg') : undefined, font: `${opt(d, 'fontSize')}px system-ui`, dash: [] }));
   };
 }
 
@@ -810,62 +929,163 @@ export const TOOLS = {
     name: 'Pengukuran', cat: 'proyeksi', n: 2, icon: I.measure, temp: true,
     build(g, [a, b], d, c) { measureBox(g, a, b, c, true, true); },
   },
-  longpos: { name: 'Posisi Long', cat: 'proyeksi', n: 3, icon: I.long, build: position(1), constrain: posConstrain },
-  shortpos: { name: 'Posisi Short', cat: 'proyeksi', n: 3, icon: I.short, build: position(-1), constrain: posConstrain },
-  pricerange: { name: 'Rentang Harga', cat: 'proyeksi', n: 2, icon: I.prange, build: (g, [a, b], d, c) => measureBox(g, a, b, c, true, false) },
-  daterange: { name: 'Rentang Tanggal', cat: 'proyeksi', n: 2, icon: I.drange, build: (g, [a, b], d, c) => measureBox(g, a, b, c, false, true) },
-  dateprice: { name: 'Rentang Tanggal dan Harga', cat: 'proyeksi', n: 2, icon: I.dprange, build: (g, [a, b], d, c) => measureBox(g, a, b, c, true, true) },
-
-  // ===================== BERBASIS VOLUME =====================
+  longpos: { name: 'Posisi Pembelian', cat: 'proyeksi', n: 3, icon: I.long, ...POS_SPEC, build: position(1), constrain: posConstrain },
+  shortpos: { name: 'Posisi Penjualan', cat: 'proyeksi', n: 3, icon: I.short, ...POS_SPEC, build: position(-1), constrain: posConstrain },
+  forecast: {
+    name: 'Prediksi Posisi', cat: 'proyeksi', n: 2, icon: 'M4 18C8 6 14 6 20 10 M4 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M20 10m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+    defOpt: { srcText: '#ffffff', srcBg: '#2962ff', srcBorder: '#2962ff', tgtText: '#ffffff', tgtBg: '#2962ff', tgtBorder: '#2962ff', okText: '#ffffff', okBg: '#4caf50', failText: '#ffffff', failBg: '#f23645' },
+    ui: [['line', 'Garis'], ['oc', 'srcText', 'Teks sumber'], ['oc', 'srcBg', 'Latar sumber'], ['oc', 'srcBorder', 'Batas sumber'], ['oc', 'tgtText', 'Teks target'], ['oc', 'tgtBg', 'Latar target'],
+      ['oc', 'tgtBorder', 'Batas target'], ['oc', 'okText', 'Teks sukses'], ['oc', 'okBg', 'Latar sukses'], ['oc', 'failText', 'Teks gagal'], ['oc', 'failBg', 'Latar gagal']],
+    build(g, [a, b], d, c) {
+      if (!b) return;
+      // garis lengkung dari sumber ke target
+      const ctrl = { x: a.x + (b.x - a.x) * 0.75, y: a.y };
+      g.poly(quad(a, ctrl, b));
+      const box = (p, lines, bg, fg, bd, up) => lines.forEach((t, k) => g.text(p.x, p.y + (up ? -14 - (lines.length - 1 - k) * 18 : 14 + k * 18), t, { align: 'center', color: fg, bg, font: k ? '10px system-ui' : '11px system-ui', dash: [] }));
+      const up = b.y < a.y;
+      box(a, [c.fmt(a.p), c.date(a.t)], opt(d, 'srcBg'), opt(d, 'srcText'), opt(d, 'srcBorder'), !up);
+      const dp = b.p - a.p, bars = Math.round(b.i - a.i);
+      box(b, [`${c.fmt(dp)} (${pct(a.p, b.p).toFixed(2)}%) dalam ${c.dur(bars)}`, `${c.fmt(b.p)}  ${c.date(b.t)}`], opt(d, 'tgtBg'), opt(d, 'tgtText'), opt(d, 'tgtBorder'), up);
+      // status: sukses bila harga menyentuh target sebelum waktu target
+      const hit = c.bars(a.i + 1, Math.min(b.i, c.lastIndex())).some(k => dp >= 0 ? k.h >= b.p : k.l <= b.p);
+      const over = c.lastIndex() >= b.i;
+      if (hit || over) g.text(b.x, b.y + (up ? 18 : 50), hit ? '✓ SUKSES' : '✕ GAGAL', { align: 'center', color: opt(d, hit ? 'okText' : 'failText'), bg: opt(d, hit ? 'okBg' : 'failBg'), font: 'bold 10px system-ui', dash: [] });
+    },
+  },
+  barspattern: {
+    name: 'Motif Bar', cat: 'proyeksi', n: 2, icon: 'M5 4V14 M3 6H5 M5 12H7 M11 8V20 M9 10H11 M11 17H13 M17 3V13 M15 5H17 M17 11H19', tabs: ['corak', 'visibilitas'],
+    defOpt: { mode: 'hl', mirror: false, flip: false },
+    ui: [['color', 'Warna'], ['selO', 'mode', 'Mode', [['hl', 'Bar HL'], ['oc', 'Bar OC'], ['c', 'Garis - Penutupan'], ['o', 'Garis - Pembukaan'], ['h', 'Garis - Tertinggi'], ['l', 'Garis - Terendah'], ['hl2', 'Garis - HL/2']]],
+      ['chk', 'mirror', 'Dicerminkan'], ['chk', 'flip', 'Membalik']],
+    onCreate(d, c) {
+      const i0 = Math.round(c.tToI(d.points[0].t)), i1 = Math.round(c.tToI(d.points[1].t));
+      d.opt = { ...(d.opt || {}), src: { t0: c.iToT(Math.min(i0, i1)), t1: c.iToT(Math.max(i0, i1)), p0: d.points[0].p } };
+    },
+    build(g, [a, b], d, c) {
+      if (!b) return g.seg(a, { x: a.x, y: a.y });
+      const src = d.opt?.src;
+      const s0 = src ? c.tToI(src.t0) : Math.min(a.i, b.i), s1 = src ? c.tToI(src.t1) : Math.max(a.i, b.i);
+      let bars = c.bars(s0, s1);
+      if (!bars.length) return g.seg(a, b, { dash: [3, 3] });
+      if (opt(d, 'flip')) bars = bars.slice().reverse();
+      const base = src ? src.p0 : a.p, mir = opt(d, 'mirror');
+      const P = v => c.py(a.p + (mir ? base - v : v - base));
+      const x0 = a.i, mode = opt(d, 'mode'), w = Math.max(2, c.ix(1) - c.ix(0)) * 0.35;
+      if (['hl', 'oc'].includes(mode)) bars.forEach((k, j) => {
+        const x = c.ix(x0 + j);
+        if (mode === 'hl') g.seg({ x, y: P(k.h) }, { x, y: P(k.l) }, { width: 1, dash: [] });
+        else g.seg({ x, y: P(k.o) }, { x, y: P(k.c) }, { width: 1, dash: [] });
+        g.seg({ x: x - w, y: P(k.o) }, { x, y: P(k.o) }, { width: 1, dash: [] }).seg({ x, y: P(k.c) }, { x: x + w, y: P(k.c) }, { width: 1, dash: [] });
+      });
+      else g.poly(bars.map((k, j) => ({ x: c.ix(x0 + j), y: P(mode === 'hl2' ? (k.h + k.l) / 2 : k[mode]) })));
+    },
+  },
+  ghostfeed: {
+    name: 'Ghost Feed', cat: 'proyeksi', n: 2, icon: 'M6 6V16 M4 9H8V14H4Z M12 4V18 M10 7H14V13H10Z M18 8V20 M16 11H20V17H16Z', tabs: ['input', 'corak', 'koordinat', 'visibilitas'],
+    defOpt: { avgHL: 0, variance: 50, upCol: '#b2dfdb', dnCol: '#faa1a4', bordersOn: true, upBorder: '#089981', dnBorder: '#f23645', wickOn: true, wickCol: '#787b86', transp: 0.5 },
+    inputUi: [['num', 'avgHL', 'Rata-Rata HL dalam mintick'], ['num', 'variance', 'Varian']],
+    ui: [['oc2', 'upCol', 'dnCol', 'Candle'], ['oc2', 'upBorder', 'dnBorder', 'Batas-Batas', 'bordersOn'], ['oc', 'wickCol', 'Sumbu', 'wickOn'], ['rangeO', 'transp', 'Transparansi']],
+    build(g, [a, b], d, c) {
+      if (!b) return;
+      const i0 = Math.round(Math.min(a.i, b.i)), i1 = Math.round(Math.max(a.i, b.i)), n = i1 - i0;
+      g.seg(a, b, { dash: [3, 3], width: 1, color: '#787b86' });
+      if (n < 1 || n > 3000) return;
+      const [pa, pb] = a.i <= b.i ? [a.p, b.p] : [b.p, a.p];
+      let hl = opt(d, 'avgHL') * c.tick;
+      if (!hl) { const rb = c.bars(c.lastIndex() - 50, c.lastIndex()); hl = rb.reduce((s2, k) => s2 + k.h - k.l, 0) / (rb.length || 1) || Math.abs(pb - pa) / n; }
+      const vr = opt(d, 'variance') / 100, al = 1 - opt(d, 'transp');
+      let seed = Math.round(Math.abs(a.p * 1000 + b.p * 7 + a.i * 13 + b.i)) % 2147483647 || 1;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      let prev = pa;
+      const bw = Math.max(1, (c.ix(1) - c.ix(0)) * 0.35);
+      for (let j = 1; j <= n; j++) {
+        const trend = pa + (pb - pa) * (j / n);
+        const cl = j === n ? pb : trend + (rnd() - 0.5) * hl * 2 * vr;
+        const o = prev, hi = Math.max(o, cl) + rnd() * hl * 0.5 * vr, lo = Math.min(o, cl) - rnd() * hl * 0.5 * vr;
+        const x = c.ix(i0 + j), upb = cl >= o;
+        if (opt(d, 'wickOn')) g.seg({ x, y: c.py(hi) }, { x, y: c.py(lo) }, { color: opt(d, 'wickCol'), width: 1, dash: [] });
+        g.area([{ x: x - bw, y: c.py(o) }, { x: x + bw, y: c.py(o) }, { x: x + bw, y: c.py(cl) }, { x: x - bw, y: c.py(cl) }], rgba(opt(d, upb ? 'upCol' : 'dnCol'), al),
+          opt(d, 'bordersOn') ? { stroke: true, color: opt(d, upb ? 'upBorder' : 'dnBorder'), width: 1, dash: [] } : {});
+        prev = cl;
+      }
+    },
+  },
+  sector: {
+    name: 'Sektor', cat: 'proyeksi', n: 3, icon: 'M4 20L12 4A16 16 0 0 1 20 20Z', tabs: ['corak', 'visibilitas'],
+    defOpt: { fill1: '#bbd9fb', fill2: '#e1bee7', fillAlpha: 0.6 },
+    ui: [['oc2', 'fill1', 'fill2', 'Latar'], ['line', 'Batas']],
+    build(g, [a, b, c3], d) {
+      if (!c3) return g.seg(a, b);
+      const R = Math.hypot(b.x - a.x, b.y - a.y);
+      let t0 = Math.atan2(b.y - a.y, b.x - a.x), t1 = Math.atan2(c3.y - a.y, c3.x - a.x), sp = t1 - t0;
+      while (sp > Math.PI) sp -= 2 * Math.PI; while (sp < -Math.PI) sp += 2 * Math.PI;
+      const N = 24, c1 = hexRgb(opt(d, 'fill1')), c2 = hexRgb(opt(d, 'fill2')), al = opt(d, 'fillAlpha');
+      for (let k = 0; k < N; k++) {
+        const u = k / N, v = (k + 1) / N, m = (k + 0.5) / N;
+        const col = `rgba(${c1.map((x, j) => Math.round(x + (c2[j] - x) * m)).join(',')},${al})`;
+        g.area([a, { x: a.x + R * Math.cos(t0 + sp * u), y: a.y + R * Math.sin(t0 + sp * u) }, { x: a.x + R * Math.cos(t0 + sp * v), y: a.y + R * Math.sin(t0 + sp * v) }], col);
+      }
+      g.poly([a, ...ellPts(a, R, R, t0, t0 + sp, 48), a]);
+    },
+  },
   avwap: {
-    name: 'VWAP Berjangkar', cat: 'volume', n: 1, icon: 'M3 18C8 16 10 8 14 9S19 6 21 5 M3 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+    name: 'VWAP Terjangkar', cat: 'proyeksi', n: 1, icon: 'M3 18C8 16 10 8 14 9S19 6 21 5 M3 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', tabs: ['input', 'corak', 'visibilitas'],
+    defOpt: { bandMode: 'std', b1On: true, b1: 1, b2On: false, b2: 2, b3On: false, b3: 3, src: 'hlc3', vwapCol: '#2962ff', lo1On: true, lo1: '#4caf50', up1On: true, up1: '#4caf50', bg1On: true, bg1: '#4caf50',
+      lo2On: true, lo2: '#808000', up2On: true, up2: '#808000', lo3On: true, lo3: '#00897b', up3On: true, up3: '#00897b', priceLabel: true },
+    inputUi: [['sec', 'PENGATURAN PITA'], ['selO', 'bandMode', 'Mode Perhitungan Pita', [['std', 'Standar Deviasi'], ['pct', 'Persentase']]], ['bandRow', 1], ['bandRow', 2], ['bandRow', 3],
+      ['selO', 'src', 'Sumber', [['hlc3', '(H + L + C)/3'], ['hl2', '(H + L)/2'], ['ohlc4', '(O + H + L + C)/4'], ['close', 'Penutupan'], ['open', 'Pembukaan'], ['high', 'Tertinggi'], ['low', 'Terendah']]]],
+    ui: [['oc', 'vwapCol', 'VWAP'], ['oc', 'lo1', 'Pita Bawah', 'lo1On'], ['oc', 'up1', 'Pita Atas', 'up1On'], ['oc', 'bg1', 'Latar belakang #1', 'bg1On'], ['oc', 'lo2', 'Pita bawah #2', 'lo2On'], ['oc', 'up2', 'Pita atas #2', 'up2On'],
+      ['oc', 'lo3', 'Pita bawah #3', 'lo3On'], ['oc', 'up3', 'Pita atas #3', 'up3On'], ['chk', 'priceLabel', 'Label Harga']],
     build(g, [a], d, c) {
       const bars = c.bars(a.i, c.lastIndex());
-      let pv = 0, vol = 0; const pts = [];
-      for (const b of bars) { const tp = (b.h + b.l + b.c) / 3, w = b.v || 1; pv += tp * w; vol += w; pts.push({ x: c.ix(b.i), y: c.py(pv / vol) }); }
-      if (pts.length < 2) return g.seg(a, { x: a.x + 1, y: a.y });
-      g.poly(pts);
-      const l = pts[pts.length - 1];
-      g.text(l.x + 6, l.y, `VWAP ${c.fmt(c.yp(l.y))}`, { font: '11px system-ui' });
+      if (bars.length < 2) return g.seg(a, { x: a.x + 1, y: a.y });
+      const srcF = { hlc3: k => (k.h + k.l + k.c) / 3, hl2: k => (k.h + k.l) / 2, ohlc4: k => (k.o + k.h + k.l + k.c) / 4, close: k => k.c, open: k => k.o, high: k => k.h, low: k => k.l }[opt(d, 'src')] || (k => (k.h + k.l + k.c) / 3);
+      let pv = 0, vol = 0, pv2 = 0;
+      const rows = bars.map(k => { const tp = srcF(k), w = k.v || 1; pv += tp * w; vol += w; pv2 += tp * tp * w; const m = pv / vol; return { x: c.ix(k.i), m, sd: Math.sqrt(Math.max(0, pv2 / vol - m * m)) }; });
+      const pctM = opt(d, 'bandMode') === 'pct';
+      const band = (k, s) => rows.map(r => ({ x: r.x, y: c.py(r.m + s * (pctM ? r.m * k / 100 : r.sd * k)) }));
+      for (const n of [3, 2, 1]) {
+        if (!opt(d, `b${n}On`)) continue;
+        const k = opt(d, `b${n}`), lo = band(k, -1), up = band(k, 1);
+        if (n === 1 && opt(d, 'bg1On')) g.area([...up, ...lo.slice().reverse()], rgba(opt(d, 'bg1'), 0.08));
+        if (opt(d, `lo${n}On`)) g.poly(lo, { color: opt(d, `lo${n}`), width: 1 });
+        if (opt(d, `up${n}On`)) g.poly(up, { color: opt(d, `up${n}`), width: 1 });
+      }
+      const mid2 = rows.map(r => ({ x: r.x, y: c.py(r.m) }));
+      g.poly(mid2, { color: opt(d, 'vwapCol') });
+      const l = rows[rows.length - 1];
+      if (opt(d, 'priceLabel')) g.text(l.x + 6, c.py(l.m), c.fmt(l.m), { color: '#fff', bg: opt(d, 'vwapCol'), font: '11px system-ui', dash: [] });
     },
   },
   volprofile: {
-    name: 'Profil Volume Rentang Tetap', cat: 'volume', n: 2, icon: 'M3 3V21 M3 5H10 M3 8H15 M3 11H21 M3 14H13 M3 17H8 M3 20H5',
+    name: 'Profil Volume Rentang Tetap', dlgName: 'FRVP', cat: 'proyeksi', n: 2, icon: 'M3 3V21 M3 5H10 M3 8H15 M3 11H21 M3 14H13 M3 17H8 M3 20H5', tabs: ['input', 'corak', 'koordinat', 'visibilitas'],
+    defOpt: { ...VP_DEF, place: 'left' }, inputUi: [...VP_INPUT, ['chk', 'extendRight', 'Perpanjang Kanan']], ui: VP_UI,
     build(g, [a, b], d, c) {
-      const i0 = Math.min(a.i, b.i), i1 = Math.max(a.i, b.i);
-      const bars = c.bars(i0, i1);
-      const x0 = c.ix(i0), x1 = c.ix(i1);
-      if (!bars.length) return g.poly([{ x: x0, y: a.y }, { x: x1, y: a.y }, { x: x1, y: b.y }, { x: x0, y: b.y }, { x: x0, y: a.y }], { dash: [4, 4] });
-      let lo = Infinity, hi = -Infinity;
-      for (const k of bars) { lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); }
-      const rows = 24, step = (hi - lo) / rows || 1, up = new Array(rows).fill(0), dn = new Array(rows).fill(0);
-      for (const k of bars) {
-        const r0 = Math.max(0, Math.floor((k.l - lo) / step)), r1 = Math.min(rows - 1, Math.floor((k.h - lo) / step));
-        const share = (k.v || 1) / (r1 - r0 + 1);
-        for (let r = r0; r <= r1; r++) (k.c >= k.o ? up : dn)[r] += share;
-      }
-      const tot = up.map((v, r) => v + dn[r]), max = Math.max(...tot), poc = tot.indexOf(max);
-      // area nilai 70%
-      const all = tot.reduce((s2, v) => s2 + v, 0);
-      let va = tot[poc], lo2 = poc, hi2 = poc;
-      while (va < all * 0.7 && (lo2 > 0 || hi2 < rows - 1)) {
-        const nl = lo2 > 0 ? tot[lo2 - 1] : -1, nh = hi2 < rows - 1 ? tot[hi2 + 1] : -1;
-        if (nh >= nl) va += tot[++hi2]; else va += tot[--lo2];
-      }
-      const W = Math.max(40, (x1 - x0) * 0.7);
-      g.area([{ x: x0, y: c.py(hi) }, { x: x1, y: c.py(hi) }, { x: x1, y: c.py(lo) }, { x: x0, y: c.py(lo) }], 'rgba(41,98,255,.04)');
-      for (let r = 0; r < rows; r++) {
-        const yT = c.py(lo + (r + 1) * step) + 1, yB = c.py(lo + r * step) - 1;
-        const inVA = r >= lo2 && r <= hi2;
-        const wu = (up[r] / max) * W, wd = (dn[r] / max) * W;
-        g.area([{ x: x0, y: yT }, { x: x0 + wu, y: yT }, { x: x0 + wu, y: yB }, { x: x0, y: yB }], inVA ? 'rgba(8,153,129,.55)' : 'rgba(8,153,129,.25)');
-        g.area([{ x: x0 + wu, y: yT }, { x: x0 + wu + wd, y: yT }, { x: x0 + wu + wd, y: yB }, { x: x0 + wu, y: yB }], inVA ? 'rgba(242,54,69,.55)' : 'rgba(242,54,69,.25)');
-      }
-      const pocY = c.py(lo + (poc + 0.5) * step);
-      g.seg({ x: x0, y: pocY }, { x: x1, y: pocY }, { color: '#f23645', width: 2, dash: [] });
-      g.text(x1 + 4, pocY, `POC ${c.fmt(lo + (poc + 0.5) * step)}`, { color: '#f23645', font: '11px system-ui' });
-      g.seg({ x: x0, y: c.py(hi) }, { x: x0, y: c.py(lo) }, { width: 1, dash: [] });
+      if (!b) return;
+      const i0 = Math.round(Math.min(a.i, b.i)), i1 = Math.round(Math.max(a.i, b.i));
+      volProfile(g, c, d, i0, i1, c.ix(i0), c.ix(i1));
     },
+  },
+  anchoredvp: {
+    name: 'Profil Volume Terjangkar', dlgName: 'AVP', cat: 'proyeksi', n: 1, icon: 'M21 3V21 M21 5H14 M21 8H9 M21 11H3 M21 14H11 M21 17H16 M21 20H19 M5 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', tabs: ['input', 'corak', 'koordinat', 'visibilitas'],
+    defOpt: { ...VP_DEF, place: 'right', axisLabels: true }, inputUi: VP_INPUT, ui: [...VP_UI, ['chk', 'axisLabels', 'Label pada skala harga']],
+    build(g, [a], d, c) {
+      const i0 = Math.round(a.i), i1 = c.lastIndex();
+      g.hline(a.y, -1e5, 1e5, { color: '#131722', width: 1, dash: [] });
+      if (i1 > i0) volProfile(g, c, d, i0, i1, a.x, c.plot.w);
+    },
+  },
+  pricerange: {
+    name: 'Rentang Harga', cat: 'proyeksi', n: 2, icon: I.prange, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], ui: RANGE_UI(false), statItems: RANGE_STATS.price, statDef: ['price', 'pct', 'ticks'], defOpt: { labelColor: '#131722', fontSize: 12, borderOn: false },
+    build: rangeTool(true, false),
+  },
+  daterange: {
+    name: 'Rentang Tanggal', cat: 'proyeksi', n: 2, icon: I.drange, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], ui: RANGE_UI(false), statItems: RANGE_STATS.date, statDef: ['bars', 'time', 'vol'], defOpt: { labelColor: '#131722', fontSize: 12, borderOn: false },
+    build: rangeTool(false, true),
+  },
+  dateprice: {
+    name: 'Rentang Tanggal dan Harga', cat: 'proyeksi', n: 2, icon: I.dprange, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], ui: RANGE_UI(true), statItems: RANGE_STATS.both, statDef: ['price', 'pct', 'ticks', 'bars', 'time', 'vol'], defOpt: { labelColor: '#131722', fontSize: 12, borderOn: false },
+    build: rangeTool(true, true),
   },
 
   // ===================== KUAS =====================
@@ -1007,7 +1227,7 @@ function ctrlThrough(a, b, m) { return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.
 
 // ---------- Alat garis generik (Garis Tren, Sinar, Garis Info, Perpanjangan, Panah) ----------
 export const opt = (d, k) => d.opt?.[k] ?? TOOLS[d.tool].defOpt?.[k] ?? OPT_DEF[k];
-const OPT_DEF = { labelColor: '#ffffff', labelBold: false, labelItalic: false, waveOn: true, degree: 'Menengah', trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
+const OPT_DEF = { labelBgOn: true, labelBg: '#ffffff', borderCol: '#2962ff', textColor: '#ffffff', labelColor: '#ffffff', labelBold: false, labelItalic: false, waveOn: true, degree: 'Menengah', trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
 function lineTool(g, P, d, c) {
   const [a, b] = P;
   if (!b) return;
@@ -1048,19 +1268,44 @@ function posConstrain(pts) {
 }
 function position(side) {
   return (g, [a, b, s], d, c) => {
-    const x0 = a.x, x1 = b ? Math.max(b.x, a.x + 40) : a.x + 80;
-    const tgt = b ? b.y : a.y;
-    const stop = s ? s.y : a.y + (a.y - tgt);
-    const stopP = s ? s.p : a.p - (b.p - a.p);
-    g.area([{ x: x0, y: a.y }, { x: x1, y: a.y }, { x: x1, y: tgt }, { x: x0, y: tgt }], 'rgba(8,153,129,.22)');
-    g.area([{ x: x0, y: a.y }, { x: x1, y: a.y }, { x: x1, y: stop }, { x: x0, y: stop }], 'rgba(242,54,69,.22)');
-    g.seg({ x: x0, y: a.y }, { x: x1, y: a.y }, { color: '#787b86' });
-    const reward = (b.p - a.p) * side, risk = (a.p - stopP) * side;
-    const rr = risk > 0 ? (reward / risk).toFixed(2) : '∞';
+    if (!b) return g.seg(a, { x: a.x + 60, y: a.y });
+    const x0 = a.x, x1 = Math.max(b.x, a.x + 40), tgt = b.y;
+    const stopP = s ? s.p : a.p - (b.p - a.p), stop = c.py(stopP);
+    g.area([{ x: x0, y: a.y }, { x: x1, y: a.y }, { x: x1, y: tgt }, { x: x0, y: tgt }], rgba(opt(d, 'tgtFill'), 0.22));
+    g.area([{ x: x0, y: a.y }, { x: x1, y: a.y }, { x: x1, y: stop }, { x: x0, y: stop }], rgba(opt(d, 'stopFill'), 0.22));
+    g.seg({ x: x0, y: a.y }, { x: x1, y: a.y });
+    // perhitungan: ukuran akun × risiko → kuantitas, jumlah TP/SL, rasio risk/reward, PnL terbuka
+    const tick = c.tick, lot = opt(d, 'lot') || 1, acct = opt(d, 'acct');
+    const riskAmt = opt(d, 'riskUnit') === 'pct' ? acct * opt(d, 'risk') / 100 : opt(d, 'risk');
+    const slDist = Math.abs(a.p - stopP), tpDist = Math.abs(b.p - a.p);
+    let qty = slDist ? riskAmt / (slDist * lot) : 0;
+    const prec = opt(d, 'qtyPrec');
+    qty = prec === 'default' || prec === '0' ? Math.floor(qty) : Math.floor(qty * 10 ** +prec) / 10 ** +prec;
+    const tpAmt = qty * lot * tpDist, slAmt = qty * lot * slDist, rr = slDist ? tpDist / slDist : Infinity;
+    const last = c.bars(c.lastIndex(), c.lastIndex())[0];
+    const pnl = last ? (last.c - a.p) * side * qty * lot : 0;
+    const st = statSet(d), cmp = opt(d, 'compact'), font = `${opt(d, 'fontSize')}px system-ui`, fg = opt(d, 'textColor');
     const xm = (x0 + x1) / 2;
-    g.text(xm, tgt + (tgt < a.y ? -12 : 12), `Target: ${c.fmt(b.p)} (${pct(a.p, b.p).toFixed(2)}%)`, { align: 'center', color: '#fff', bg: '#089981', font: '11px system-ui' });
-    g.text(xm, stop + (stop > a.y ? 12 : -12), `Stop: ${c.fmt(stopP)} (${pct(a.p, stopP).toFixed(2)}%)`, { align: 'center', color: '#fff', bg: '#f23645', font: '11px system-ui' });
-    g.text(xm, a.y, `${side > 0 ? 'Long' : 'Short'} @ ${c.fmt(a.p)}  R:R ${rr}`, { align: 'center', color: '#fff', bg: 'rgba(60,64,75,.9)', font: '11px system-ui' });
+    if (opt(d, 'priceLabels')) [[a.y, a.p, d.style.color], [tgt, b.p, opt(d, 'tgtFill')], [stop, stopP, opt(d, 'stopFill')]].forEach(([y, p, col]) =>
+      g.text(x1 + 4, y, c.fmt(p), { color: '#fff', bg: col, font: '10px system-ui', dash: [] }));
+    if (!(opt(d, 'alwaysStats') || c.selected)) return;
+    const lbl = (name, dist, p, amt) => {
+      const parts = [];
+      if (st.has('ticks') && !cmp) parts.push(fmtThou(dist / tick));
+      if (st.has('pct')) parts.push(`(${fmtThou(Math.abs(pct(a.p, p)), 3)}%)`);
+      if (st.has('pips') && !cmp) parts.push(fmtThou(dist / tick / 10, 1));
+      let t = `${name}: ${parts.join(' ')}`;
+      if (st.has('amount')) t += `${parts.length ? ',' : ''} Jumlah: ${fmtThou(amt, 2)}`;
+      return t;
+    };
+    g.text(xm, tgt + (tgt < a.y ? -11 : 11), lbl('Target', tpDist, b.p, tpAmt), { align: 'center', color: fg, bg: opt(d, 'tgtFill'), font, dash: [] });
+    g.text(xm, stop + (stop > a.y ? 11 : -11), lbl('Stop', slDist, stopP, slAmt), { align: 'center', color: fg, bg: opt(d, 'stopFill'), font, dash: [] });
+    const m1 = [], m2 = [];
+    if (st.has('pnl') && !cmp) m1.push(`Pembukaan PnL: ${fmtThou(pnl, 2)}`);
+    if (st.has('qty')) m1.push(`Kuantitas: ${fmtThou(qty, prec === 'default' ? 0 : +prec)}`);
+    if (st.has('rr')) m2.push(`Rasio risk/reward: ${isFinite(rr) ? +rr.toFixed(2) : '∞'}`);
+    const mid2 = [m1.join(', '), m2.join('')].filter(Boolean);
+    mid2.forEach((t, k) => g.text(xm, a.y + (tgt < a.y ? 1 : -1) * 0 + (k - (mid2.length - 1) / 2) * (opt(d, 'fontSize') + 6), t, { align: 'center', color: fg, bg: pnl >= 0 ? opt(d, 'tgtFill') : opt(d, 'stopFill'), font, dash: [] }));
   };
 }
 function measureBox(g, a, b, c, price, time) {
