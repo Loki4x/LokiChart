@@ -8,7 +8,7 @@ const CATS = [['all', 'Semua'], ['forex', 'Forex'], ['commodity', 'Komoditas'], 
 export class Explore {
   constructor(el, { symbols, fmt, iconHtml, open }) {
     this.el = el; this.symbols = symbols; this.fmt = fmt; this.iconHtml = iconHtml; this.open = open;
-    this.cat = 'all'; this.data = new Map(); this.at = 0; this.broker = 'oanda';
+    this.cat = 'all'; this.data = new Map(); this.at = 0; this.broker = 'deriv';
   }
   async show(broker = this.broker) {
     const changed = broker !== this.broker; this.broker = broker;
