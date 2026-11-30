@@ -110,6 +110,7 @@ Jika kredensial belum diisi, aplikasi memakai **data demo sintetis** (badge oran
 - **Font teks gambar:** di tab Teks semua alat yang punya teks ada pilihan **Font**: Bawaan, Alegreya Sans SC Black, JMH Typewriter (file di `public/fonts/`)
 - **Popup bisa dipindah:** semua dialog dan panel (pengaturan gambar/indikator/chart, Gambar, Interval, Layout, Pohon objek, Peringatan, Paper trading, Pusat analisis, Indikator, Cari, Akun broker) bisa digeser dengan menyeret judulnya; dialog pengaturan tidak menggelapkan chart
 - **Ikon Visual:** 137 ikon Font Awesome (Gestur & Smiley, Simbol & Bendera, Alam, Mata Uang, Objek, Tanda Panah), bisa diwarnai dan diubah ukurannya. Ketuk area kosong (di luar panel) untuk menutup panel Gambar/Layout/Interval dan panel pemilih
+- **Animasi halus:** panel meluncur + ubin alat bertahap, dialog membesar halus, pemilih Visual meluncur dengan latar redup, toolbar gambar "pop", pergantian halaman + garis bawah tab biru, kedip harga (sumbu chart & daftar pantau), candle berjalan bergerak mulus, umpan balik tombol, toast naik dari bawah, inersia saat menggeser chart. Otomatis mati bila HP disetel "kurangi animasi". Label harga di sumbu kanan dibuat lebih rapat
 
 **Atribusi:** ikon dari [Font Awesome Free](https://fontawesome.com) oleh Fonticons, Inc., lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`public/js/faicons.js`). Font Alegreya Sans SC — SIL Open Font License.
 

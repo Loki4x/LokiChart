@@ -86,7 +86,7 @@ export class Chart {
     this._bind();
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
-    const loop = () => { if (this.dirty) { this.dirty = false; this.draw(); } requestAnimationFrame(loop); };
+    const loop = now => { this._animate(now); if (this.dirty) { this.dirty = false; this.draw(); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     setInterval(() => this.invalidate(), 1000); // hitung mundur penutupan bar
   }
@@ -94,6 +94,28 @@ export class Chart {
   on(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
   emit(ev, data) { (this.listeners[ev] || []).forEach(f => f(data)); }
   invalidate() { this.dirty = true; }
+  // ---------- Animasi halus: candle berjalan, kedip harga, inersia geser ----------
+  get reduceMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  _animate(now) {
+    const la = this._liveAnim;
+    if (la) { if (now - la.t0 >= 250) this._liveAnim = null; this.dirty = true; }
+    if (this._flash && now - this._flash.t0 < 650) this.dirty = true;
+    const m = this._mom;
+    if (m) {
+      const dt = Math.min(40, now - m.t); m.t = now;
+      this.scroll -= (m.v * dt) / this.spacing;
+      this._clampScroll(); this.emit('view');
+      m.v *= Math.exp(-dt / 320);
+      if (Math.abs(m.v) < 0.02 || this.drag) this._mom = null;
+      this.dirty = true;
+    }
+  }
+  _liveClose(last) {
+    const la = this._liveAnim;
+    if (!la || la.t !== last.t) return last.c;
+    const t = Math.min(1, (performance.now() - la.t0) / 250), e = 1 - (1 - t) ** 3;
+    return la.from + (la.to - la.from) * e;
+  }
 
   resize() {
     const r = this.el.getBoundingClientRect();
@@ -170,7 +192,14 @@ export class Chart {
     for (const b of bars) {
       const last = c[c.length - 1];
       if (!last || b.t > last.t) { c.push(b); added++; }
-      else if (b.t === last.t) c[c.length - 1] = b;
+      else if (b.t === last.t) {
+        if (b.c !== last.c && !this.reduceMotion) {
+          const now = performance.now();
+          this._liveAnim = { t: b.t, from: this._liveClose(last), to: b.c, t0: now };
+          this._flash = { up: b.c > last.c, t0: now };
+        }
+        c[c.length - 1] = b;
+      }
     }
     if (added && this.scroll >= c.length - 1 - added) this.scroll += added;
     this.invalidate();
@@ -616,6 +645,7 @@ export class Chart {
     const al = this.alerts.find(a => Math.abs(this.py(a.price) - y) <= tol);
     if (al) { this.drag = { type: 'alert', al, moved: false }; return; }
     if (this.selected) { this.selected = null; this.emit('select', null); }
+    this._mom = null;
     const pd = this.drag = { type: 'pan', x, y, scroll: this.scroll, pmin: this.pmin, pmax: this.pmax, auto: this.autoScale, moved: false, touch };
     // tekan lama (sentuh) -> tampilkan crosshair
     clearTimeout(this._lp);
@@ -665,6 +695,7 @@ export class Chart {
         this.zoom(target / this.spacing, dr.cx);
       } else if (dr.type === 'pan') {
         if (Math.hypot(x - dr.x, y - dr.y) > 8) { dr.moved = true; clearTimeout(this._lp); }
+        { const now = performance.now(); if (dr.lt) { const dt = Math.max(1, now - dr.lt), v = (x - dr.lx) / dt; dr.v = (dr.v ?? v) * 0.6 + v * 0.4; } dr.lt = now; dr.lx = x; }
         this.scroll = dr.scroll + (dr.x - x) / this.spacing;
         this._clampScroll();
         this.emit('view');
@@ -717,6 +748,8 @@ export class Chart {
       } else this._lastTap = { t: now, x: up.x, y: up.y };
     }
     this._crossTapped = false;
+    // inersia: setelah jari dilepas, chart melambat perlahan
+    if (dr.type === 'pan' && dr.moved && dr.v && performance.now() - dr.lt < 80 && Math.abs(dr.v) > 0.25 && !this.reduceMotion) this._mom = { v: Math.max(-6, Math.min(6, dr.v)), t: performance.now() };
     if (dr.type === 'brush') { if (this.pending?.points.length > 1) this._finishPending(); else this.pending = null; this.invalidate(); return; }
     if (dr.type === 'alert') { if (dr.moved) this.emit('alertmove', dr.al); else this.emit('alertclick', dr.al); this.invalidate(); return; }
     if (dr.type === 'place' && dr.moved && this.pending && this.pending.points.length === 2 && TOOLS[this.pending.tool].n === 2) {
@@ -759,6 +792,14 @@ export class Chart {
 
   // ---------- Render ----------
   draw() {
+    // candle berjalan: tampilkan harga penutupan yang sedang beranimasi, lalu kembalikan data asli
+    const c = this.candles, last = c[c.length - 1];
+    if (!this._liveAnim || !last) return this._drawFrame();
+    const real = last, v = this._liveClose(last);
+    c[c.length - 1] = { ...last, c: v, h: Math.max(last.h, v), l: Math.min(last.l, v) };
+    try { this._drawFrame(); } finally { c[c.length - 1] = real; }
+  }
+  _drawFrame() {
     const { ctx, dpr, theme: th } = this;
     const { w } = this.plot;
     const L = this.layout(), h = L.mainH, tY = this.timeY;
@@ -779,7 +820,7 @@ export class Chart {
     }
 
     // grid + sumbu harga
-    const step = niceStep((this.pmax - this.pmin) / Math.max(2, h / 55));
+    const step = niceStep((this.pmax - this.pmin) / Math.max(2, h / 34));
     ctx.font = '11px system-ui'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     const ticks = [];
     for (let p = Math.ceil(this.pmin / step) * step; p <= this.pmax; p += step) ticks.push(p);
@@ -960,7 +1001,11 @@ export class Chart {
     // label harga terakhir + hitung mundur
     const remain = this.tfMs - ((Date.now() - last.t) % this.tfMs);
     const showCd = this.cs.countdown && !this.replay && remain > 0 && this.tfMs <= 86400000;
-    if (this.cs.lastLabel !== false) this._axisLabel(ly, this.fmt(last.c), lastCol, '#fff', showCd ? fmtCountdown(remain) : null);
+    if (this.cs.lastLabel !== false) {
+      const fl = this._flash, ft = fl ? (performance.now() - fl.t0) / 650 : 1;
+      if (ft < 1) { ctx.save(); ctx.globalAlpha = 0.45 * (1 - ft); ctx.fillStyle = fl.up ? '#089981' : '#f23645'; roundRect(ctx, this.plot.w - 3, ly - 13, AXIS_W + 4, showCd ? 38 : 26, 5); ctx.fill(); ctx.restore(); }
+      this._axisLabel(ly, this.fmt(last.c), lastCol, '#fff', showCd ? fmtCountdown(remain) : null);
+    }
     for (const al of this.alerts.filter(a => a.active || !this.cs.alertsActiveOnly)) this._axisLabel(this.py(al.price), '⏰ ' + this.fmt(al.price), al.active ? this.cs.alertColor || '#ff9800' : '#9598a1', '#fff');
     if (this.paper) for (const ps of this.paper.positions) {
       this._axisLabel(this.py(ps.entry), this.fmt(ps.entry), ps.dir > 0 ? '#2962ff' : '#9c27b0', '#fff');

@@ -485,3 +485,48 @@ label.chk.dis { color: var(--muted); }
 .vp-grid.icon .vg { padding: 8px 0; }
 .vcur svg.fa { width: 24px; height: 24px; fill: currentColor; vertical-align: middle; }
 .vp-dim { position: fixed; inset: 0; z-index: 94; background: rgba(0,0,0,.28); }
+
+/* ===================== Animasi halus ===================== */
+:root { --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.34,1.56,.64,1); }
+@keyframes lcPanelL { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lcPanelR { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lcFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lcDlg { from { opacity: 0; transform: scale(.94) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes lcPop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes lcTile { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes lcSheet { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes lcPage { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes lcFlUp { 0% { background: rgba(8,153,129,.28); color: #089981; } 100% { background: transparent; } }
+@keyframes lcFlDn { 0% { background: rgba(242,54,69,.28); color: #f23645; } 100% { background: transparent; } }
+/* 1. panel alat meluncur + ubin bertahap */
+.panel:not(.hidden) { animation: lcPanelL .26s var(--ease); }
+.panel.right:not(.hidden) { animation-name: lcPanelR; }
+.panel.closing { animation: lcPanelL .18s var(--ease) reverse forwards; pointer-events: none; }
+.panel.right.closing { animation-name: lcPanelR; }
+#toolGrid .tile.ani { animation: lcTile .3s var(--ease) both; animation-delay: calc(var(--i) * 22ms + 40ms); }
+/* 2. dialog membesar halus */
+.modal:not(.hidden) { animation: lcFade .18s var(--ease); }
+.modal:not(.hidden) > .modal-box { animation: lcDlg .22s var(--ease); }
+/* 3. pemilih visual */
+.vpick { animation: lcSheet .3s var(--ease); }
+.vp-dim { animation: lcFade .22s var(--ease); }
+.vpick.out { animation: lcSheet .2s var(--ease) reverse forwards; }
+.vp-dim.out { animation: lcFade .2s var(--ease) reverse forwards; }
+/* 4. toolbar gambar pop */
+#drawBar:not(.hidden) { animation: lcPop .34s var(--spring); transform-origin: 50% 100%; }
+/* 5. halaman + garis bawah tab */
+.page.on { animation: lcPage .28s var(--ease); }
+#tabbar { position: relative; }
+#tabLine { position: absolute; left: 0; bottom: calc(2px + env(safe-area-inset-bottom)); height: 3px; border-radius: 3px; background: #2962ff; transition: transform .3s var(--ease), width .3s var(--ease); pointer-events: none; }
+/* 6. kedip harga di daftar pantau */
+.wl-row .r b { border-radius: 4px; padding: 0 3px; }
+.wl-row .r b.fl-up { animation: lcFlUp .7s var(--ease); }
+.wl-row .r b.fl-dn { animation: lcFlDn .7s var(--ease); }
+/* 8. umpan balik tombol */
+.icon-btn, .tile, .chips button, button.primary, button.ghost, #tabbar button, .mi, .play { transition: transform .12s var(--ease), background-color .2s; }
+.icon-btn:active, .chips button:active, button.primary:active, button.ghost:active, #tabbar button:active { transform: scale(.92); }
+.tile:active, .mi:active { transform: scale(.97); }
+/* 9. toast naik dari bawah */
+.toast { opacity: 0; transform: translate(-50%, 18px); transition: opacity .25s var(--ease), transform .32s var(--ease); pointer-events: none; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; } }

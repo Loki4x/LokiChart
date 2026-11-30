@@ -73,7 +73,9 @@ const LAYOUT_N = Object.fromEntries(Object.entries(LAYOUTS).flatMap(([n, ls]) =>
 
 function toast(msg, ms = 2200) {
   const el = $('#toast'); el.textContent = msg; el.classList.remove('hidden');
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), ms);
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(toast.t); clearTimeout(toast.h);
+  toast.t = setTimeout(() => { el.classList.remove('show'); toast.h = setTimeout(() => el.classList.add('hidden'), 320); }, ms);
 }
 const fmtP = (v, dg) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: dg, maximumFractionDigits: dg });
 function symIconHtml(s) {
@@ -89,10 +91,21 @@ function symIconHtml(s) {
 const TAB_ICONS = { watch: IC.list, chart: IC.chart, explore: IC.compass, menu: IC.menu };
 document.querySelectorAll('#tabbar button').forEach(b => { b.querySelector('span').innerHTML = icon(TAB_ICONS[b.dataset.page]); });
 $('#tabbar').onclick = e => { const b = e.target.closest('[data-page]'); if (b) showPage(b.dataset.page); };
+// garis bawah tab yang meluncur ke tab aktif
+function placeTabLine() {
+  const bar = $('#tabbar'), b = bar.querySelector('button.on'); let ul = $('#tabLine');
+  if (!ul) { ul = document.createElement('i'); ul.id = 'tabLine'; bar.appendChild(ul); }
+  if (!b) return;
+  const r = b.getBoundingClientRect(), pr = bar.getBoundingClientRect();
+  ul.style.width = Math.min(48, r.width * 0.5) + 'px';
+  ul.style.transform = `translateX(${r.left - pr.left + r.width / 2 - Math.min(48, r.width * 0.5) / 2}px)`;
+}
+addEventListener('resize', () => placeTabLine());
 function showPage(p) {
   state.page = p; save();
   document.querySelectorAll('.page').forEach(x => x.classList.toggle('on', x.id === 'pg-' + p));
   document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.page === p));
+  placeTabLine();
   if (p === 'chart') requestAnimationFrame(() => panes.forEach(x => x.chart.resize()));
   if (p === 'watch') { renderWatchlist(); showOverview(); }
   if (p === 'explore') explore.show($('#exBroker').value);
@@ -438,15 +451,23 @@ $('#bottombar').onclick = e => {
   }
 };
 const PANELS = ['drawPanel', 'layoutPanel', 'tfPanel', 'treePanel', 'alertPanel', 'hubPanel'];
+// buka/tutup panel dengan animasi meluncur (keluar 180 ms)
+function hidePanelAnim(el) {
+  if (el.classList.contains('hidden') || el.classList.contains('closing')) return;
+  el.classList.add('closing');
+  setTimeout(() => { el.classList.remove('closing'); el.classList.add('hidden'); }, 180);
+}
 function togglePanel(id, force) {
-  const el = $('#' + id), open = force ?? el.classList.contains('hidden');
+  const el = $('#' + id), open = force ?? (el.classList.contains('hidden') || el.classList.contains('closing'));
   for (const p of PANELS) {
     const L = ['drawPanel', 'layoutPanel', 'tfPanel'], left = L.includes(p) === L.includes(id);
     if (p !== id && left) $('#' + p).classList.add('hidden');
   }
-  el.classList.toggle('hidden', !open);
+  if (open) { el.classList.remove('closing', 'hidden'); if (id === 'drawPanel') { animTiles = true; renderToolGrid(); } }
+  else hidePanelAnim(el);
   renderRail();
 }
+let animTiles = false;
 // ketuk area kosong (di luar panel) → panel alat ditutup
 document.addEventListener('pointerdown', e => {
   for (const id of ['drawPanel', 'layoutPanel', 'tfPanel']) {
@@ -617,7 +638,7 @@ function renderToolTabs() {
   if (!CATEGORIES.some(([k]) => k === state.panelTab)) state.panelTab = state.panelTab === 'kuas' ? 'bentuk' : state.panelTab === 'volume' ? 'proyeksi' : 'tren';
   $('#toolTabs').innerHTML = CATEGORIES.map(([k, n]) => `<button data-k="${k}" class="${state.panelTab === k ? 'on' : ''}">${n}</button>`).join('');
 }
-$('#toolTabs').onclick = e => { const k = e.target.dataset.k; if (k) { state.panelTab = k; save(); renderToolTabs(); renderToolGrid(); } };
+$('#toolTabs').onclick = e => { const k = e.target.dataset.k; if (k) { state.panelTab = k; save(); renderToolTabs(); animTiles = true; renderToolGrid(); } };
 $('#toolSearch').oninput = renderToolGrid;
 const SUBMENU = {
   hide: [['hide', 'Sembunyikan gambar'], ['hidestudies', 'Sembunyikan indikator'], ['hideall', 'Sembunyikan semua']],
@@ -647,12 +668,13 @@ function renderToolGrid() {
       if (state.panelTab === 'favorit') return state.favorites.includes(id);
       return t.cat === state.panelTab;
     });
-    html = ids.map(id => `<div class="tile ${c.tool === id ? 'on' : ''}" data-tool="${id}">
+    html = ids.map((id, k) => `<div class="tile ${c.tool === id ? 'on' : ''} ${animTiles ? 'ani' : ''}" style="--i:${Math.min(k, 16)}" data-tool="${id}">
         ${state.favorites.includes(id) ? '<span class="star fav" title="Favorit">★</span>' : ''}
         ${icon(TOOLS[id].icon)}<span>${TOOLS[id].name}</span></div>`).join('') ||
       `<div class="empty">${state.panelTab === 'favorit' ? 'Belum ada favorit. Tekan lama (atau klik kanan) sebuah alat lalu pilih “Tambahkan ke favorit”.' : 'Tidak ada alat yang cocok.'}</div>`;
   }
   $('#toolGrid').innerHTML = html;
+  animTiles = false;
 }
 // Favorit: tekan lama (sentuh) atau klik kanan pada alat
 let favPressed = false, favTimer = null;
@@ -737,7 +759,7 @@ function openVisualPicker(kind, onPick, lockKind = false) {
       ${lockKind ? '' : `<div class="vp-tabs">${[['emoji', 'Emoji'], ['sticker', 'Stiker'], ['icon', 'Ikon']].map(([v, n]) => `<button data-k="${v}" class="${v === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}`;
   }
   render(kind);
-  const close = () => { el.remove(); dim.remove(); };
+  const close = () => { el.classList.add('out'); dim.classList.add('out'); setTimeout(() => { el.remove(); dim.remove(); }, 200); };
   // ketuk area abu-abu di luar panel → tutup
   dim.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); close(); });
   el.addEventListener('click', e => {
@@ -1367,15 +1389,18 @@ async function refreshQuotes() {
   }));
   renderWatchlist();
 }
+const lastWl = {};
 function renderWatchlist() {
   const sel = ovSel || [act()?.cfg.symbol, act()?.cfg.broker];
+  const flash = {};
+  for (const [s, b] of state.watchlist) { const k = `${s}|${b}`, q = quotes[k]; if (q && lastWl[k] != null && q.last !== lastWl[k]) flash[k] = q.last > lastWl[k] ? 'fl-up' : 'fl-dn'; if (q) lastWl[k] = q.last; }
   $('#wlList').innerHTML = state.watchlist.map(([s, b]) => {
     const q = quotes[`${s}|${b}`], info = symInfo(s, b);
     const ch = q ? q.last - q.prev : null, chp = q ? (ch / q.prev) * 100 : null;
     const cls = ch == null ? '' : ch >= 0 ? 'up' : 'down';
     return `<div class="wl-row ${s === sel[0] && b === sel[1] ? 'on' : ''}" data-s="${s}" data-b="${b}">
       ${symIconHtml(s)}<div style="min-width:0"><b>${s}</b><small>${info?.desc || ''} · ${BROKERS[b]}</small></div>
-      <div class="r"><b>${q ? fmtP(q.last, q.digits) : '—'}</b><small class="${cls}">${ch == null ? '' : `${ch >= 0 ? '+' : ''}${fmtP(ch, q.digits)} ${ch >= 0 ? '+' : ''}${chp.toFixed(2)}%`}</small></div></div>`;
+      <div class="r"><b class="${flash[`${s}|${b}`] || ''}">${q ? fmtP(q.last, q.digits) : '—'}</b><small class="${cls}">${ch == null ? '' : `${ch >= 0 ? '+' : ''}${fmtP(ch, q.digits)} ${ch >= 0 ? '+' : ''}${chp.toFixed(2)}%`}</small></div></div>`;
   }).join('');
 }
 $('#wlList').onclick = e => {
