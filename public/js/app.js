@@ -1,6 +1,7 @@
 import { Chart, THEMES, DEFAULT_CS } from './chart.js';
 import { TOOLS, CATEGORIES, UTILITIES, VISUAL } from './tools.js';
 import { initDraggable } from './draggable.js';
+import { FA, FA_CATS } from './faicons.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds } from './datasource.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
@@ -446,6 +447,16 @@ function togglePanel(id, force) {
   el.classList.toggle('hidden', !open);
   renderRail();
 }
+// ketuk area kosong (di luar panel) → panel alat ditutup
+document.addEventListener('pointerdown', e => {
+  for (const id of ['drawPanel', 'layoutPanel', 'tfPanel']) {
+    const el = $('#' + id);
+    if (el.classList.contains('hidden') || el.contains(e.target)) continue;
+    // tombol yang membuka panel ini menangani sendiri (toggle)
+    if (e.target.closest('[data-bb], #rail, #tfBtn, #tfWheel, #symbolBtn, .menu, .dpop, .modal, #visualPicker, .vp-dim, #drawBar')) continue;
+    togglePanel(id, false);
+  }
+}, true);
 for (const [btn, pnl] of [['closeDraw', 'drawPanel'], ['closeLayout', 'layoutPanel'], ['closeTree', 'treePanel'], ['closeAlert', 'alertPanel'], ['closeHub', 'hubPanel']]) {
   $('#' + btn).innerHTML = icon(IC.close); $('#' + btn).onclick = () => togglePanel(pnl, false);
 }
@@ -706,20 +717,29 @@ function openVisualPicker(kind, onPick, lockKind = false) {
   document.querySelector('#visualPicker')?.remove();
   const el = document.createElement('div');
   el.id = 'visualPicker'; el.className = 'vpick';
-  document.body.appendChild(el);
+  document.querySelector('.vp-dim')?.remove();
+  const dim = document.createElement('div'); dim.className = 'vp-dim';
+  document.body.append(dim, el);
   const items = (k, sec) => k === 'sticker' ? sec[2].map(([t, col]) => `<button class="vst" data-g="${t}|${col}" style="--c:${col}">${t}</button>`).join('')
     : sec[2].split(' ').filter(Boolean).map(g => `<button class="vg ${k === 'icon' ? 'mono' : ''}" data-g="${g}">${k === 'icon' ? g + '︎' : g}</button>`).join('');
+  const faSvg = id => { const f = FA[id]; return f ? `<svg viewBox="0 0 ${f[0]} ${f[1]}" class="fa"><path d="${f[2]}"/></svg>` : ''; };
+  const tabsHtml = k => lockKind ? '' : `<div class="vp-tabs">${[['emoji', 'Emoji'], ['sticker', 'Stiker'], ['icon', 'Ikon']].map(([v, n]) => `<button data-k="${v}" class="${v === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   function render(k) {
     kind = k;
+    if (k === 'icon') {
+      el.innerHTML = `<div class="vp-head">${FA_CATS.map((sec, i) => `<button data-jump="${i}">${faSvg(sec[1])}</button>`).join('')}<span class="spacer"></span><button data-x="close" class="vp-x">✕</button></div>
+        <div class="vp-body">${FA_CATS.map((sec, i) => `<div class="vp-sec" data-sec="${i}">${sec[0].toUpperCase()}</div><div class="vp-grid icon">${sec[2].map(id => `<button class="vg" data-g="fa:${id}" title="${id.slice(2)}">${faSvg(id)}</button>`).join('')}</div>`).join('')}</div>${tabsHtml(k)}`;
+      return;
+    }
     const secs = VISUAL[k];
     el.innerHTML = `<div class="vp-head">${secs.map((sec, i) => `<button data-jump="${i}" class="${k === 'icon' ? 'mono' : ''}">${k === 'icon' ? sec[1] + '︎' : sec[1]}</button>`).join('')}<span class="spacer"></span><button data-x="close" class="vp-x">✕</button></div>
       <div class="vp-body">${secs.map((sec, i) => `<div class="vp-sec" data-sec="${i}">${sec[0].toUpperCase()}</div><div class="vp-grid ${k}">${items(k, sec)}</div>`).join('')}</div>
       ${lockKind ? '' : `<div class="vp-tabs">${[['emoji', 'Emoji'], ['sticker', 'Stiker'], ['icon', 'Ikon']].map(([v, n]) => `<button data-k="${v}" class="${v === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}`;
   }
   render(kind);
-  const close = () => { el.remove(); removeEventListener('pointerdown', outside, true); };
-  const outside = e => { if (!el.contains(e.target)) close(); };
-  setTimeout(() => addEventListener('pointerdown', outside, true), 50);
+  const close = () => { el.remove(); dim.remove(); };
+  // ketuk area abu-abu di luar panel → tutup
+  dim.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); close(); });
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.x === 'close') return close();

@@ -22,6 +22,8 @@ export class Geo {
   circle(c, r, o = {}) { this.prims.push({ k: 'arc', c, r, a0: 0, a1: Math.PI * 2, ...o }); return this; }
   arc(c, r, a0, a1, o = {}) { this.prims.push({ k: 'arc', c, r, a0, a1, ...o }); return this; }
   ellipse(c, rx, ry, rot = 0, o = {}) { this.prims.push({ k: 'ellipse', c, rx, ry, rot, ...o }); return this; }
+  // ikon vektor (Font Awesome): d = path SVG, vw/vh = viewBox, size = tinggi piksel
+  path(cx, cy, size, vw, vh, d, o = {}) { this.prims.push({ k: 'path', cx, cy, size, vw, vh, d, ...o }); return this; }
   img(x, y, w, h, src, o = {}) { this.prims.push({ k: 'img', x, y, w, h, src, ...o }); return this; }
   text(x, y, s, o = {}) { this.prims.push({ k: 'text', x, y, s, ...o }); return this; }
   arrowHead(a, b, size = 10, o = {}) {
@@ -34,7 +36,8 @@ export class Geo {
 }
 
 // cache gambar (alat "Gambar"); setelah dimuat, minta chart menggambar ulang
-const IMGS = new Map();
+const IMGS = new Map(), PATHS = new Map();
+function pathOf(d) { let p = PATHS.get(d); if (!p) { p = new Path2D(d); PATHS.set(d, p); } return p; }
 function imgOf(src) {
   let im = IMGS.get(src);
   if (!im) { im = new Image(); im.onload = () => window.dispatchEvent(new Event('lc-redraw')); im.src = src; IMGS.set(src, im); }
@@ -72,6 +75,10 @@ export function render(ctx, geo, selected) {
       ctx.beginPath(); ctx.ellipse(p.c.x, p.c.y, Math.abs(p.rx), Math.abs(p.ry), p.rot, 0, Math.PI * 2);
       if (p.fill) { ctx.fillStyle = p.fill; ctx.fill(); }
       ctx.stroke();
+    } else if (p.k === 'path') {
+      const s = p.size / Math.max(p.vw, p.vh);
+      ctx.save(); ctx.translate(p.cx - p.vw * s / 2, p.cy - p.vh * s / 2); ctx.scale(s, s);
+      ctx.fillStyle = color; ctx.fill(pathOf(p.d)); ctx.restore();
     } else if (p.k === 'img') {
       const im = imgOf(p.src);
       if (im.complete && im.naturalWidth) { ctx.globalAlpha = (st.alpha ?? 1) * (p.alpha ?? 1); ctx.drawImage(im, p.x, p.y, p.w, p.h); ctx.globalAlpha = st.alpha ?? 1; }

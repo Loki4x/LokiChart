@@ -2,6 +2,7 @@
 // Setiap alat: { name, cat, n (jumlah titik), icon (path SVG 24x24), build(g, P, d, c) }
 //   g = Geo (perekam primitif), P = titik piksel [{x,y,i,p,t}], d = objek gambar, c = konteks chart
 import { dir } from './geo.js';
+import { FA } from './faicons.js';
 
 const LV = ['#787b86', '#f23645', '#ff9800', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#9c27b0', '#e91e63', '#673ab7', '#795548'];
 const rgba = (hex, a) => {
@@ -1431,8 +1432,14 @@ export const TOOLS = {
   },
   iconmark: {
     name: 'Ikon', cat: 'visual', n: 1, picker: 'icon', icon: 'M12 21s-7-4.5-9-9.5C1.5 7.5 4 4 7.5 4c2 0 3.5 1 4.5 2.5C13 5 14.5 4 16.5 4 20 4 22.5 7.5 21 11.5 19 16.5 12 21 12 21Z', tabs: ['corak', 'koordinat', 'visibilitas'],
-    defStyle: { color: '#2962ff', width: 2, dash: [] }, defOpt: { glyph: '★', vsize: 36 }, ui: [['color', 'Warna'], ['selO', 'vsize', 'Ukuran', VIS_SIZES], ['pickAgain', 'icon']],
-    build(g, [a], d) { const s = +opt(d, 'vsize'); glyphBox(g, a, s); g.text(a.x, a.y + s * 0.05, opt(d, 'glyph') + '︎', { align: 'center', color: d.style.color, font: `${s}px system-ui`, dash: [] }); },
+    defStyle: { color: '#131722', width: 2, dash: [] }, defOpt: { glyph: 'fa:s:star', vsize: 36 }, ui: [['color', 'Warna'], ['selO', 'vsize', 'Ukuran', VIS_SIZES], ['pickAgain', 'icon']],
+    build(g, [a], d) {
+      const s = +opt(d, 'vsize'), gl = String(opt(d, 'glyph'));
+      glyphBox(g, a, s);
+      const fa = gl.startsWith('fa:') && FA[gl.slice(3)];
+      if (fa) g.path(a.x, a.y, s, fa[0], fa[1], fa[2], { color: d.style.color });
+      else g.text(a.x, a.y + s * 0.05, gl + '\uFE0E', { align: 'center', color: d.style.color, font: `${s}px system-ui`, dash: [] });
+    },
   },
 };
 

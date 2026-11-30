@@ -109,6 +109,9 @@ Jika kredensial belum diisi, aplikasi memakai **data demo sintetis** (badge oran
 - **Visual (seperti TradingView):** Emoji, Stiker, Ikon → panel pemilih di sisi kiri dengan tab Emoji / Stiker / Ikon dan lompatan per kategori (Senyuman & Orang, Hewan & Alam, Makanan, Aktivitas, Perjalanan, Objek, Simbol, Bendera; stiker Pasar & Trading; ikon Simbol, Alam, Mata Uang, Objek, Tanda Panah). Ketuk item lalu ketuk chart untuk menempel; ukuran, warna ikon, dan tombol Ganti… di dialog
 - **Font teks gambar:** di tab Teks semua alat yang punya teks ada pilihan **Font**: Bawaan, Alegreya Sans SC Black, JMH Typewriter (file di `public/fonts/`)
 - **Popup bisa dipindah:** semua dialog dan panel (pengaturan gambar/indikator/chart, Gambar, Interval, Layout, Pohon objek, Peringatan, Paper trading, Pusat analisis, Indikator, Cari, Akun broker) bisa digeser dengan menyeret judulnya; dialog pengaturan tidak menggelapkan chart
+- **Ikon Visual:** 137 ikon Font Awesome (Gestur & Smiley, Simbol & Bendera, Alam, Mata Uang, Objek, Tanda Panah), bisa diwarnai dan diubah ukurannya. Ketuk area kosong (di luar panel) untuk menutup panel Gambar/Layout/Interval dan panel pemilih
+
+**Atribusi:** ikon dari [Font Awesome Free](https://fontawesome.com) oleh Fonticons, Inc., lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`public/js/faicons.js`). Font Alegreya Sans SC — SIL Open Font License.
 
 ### Alat gambar (panel "Gambar")
 
