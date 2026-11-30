@@ -2,7 +2,9 @@
 // app_id 1089 adalah app_id publik Deriv untuk uji coba; bisa diganti app_id sendiri di Akun Broker.
 // Permintaan: { ticks_history: 'frxXAUUSD', style: 'candles', granularity: 300, count: 5000, end: 'latest' | epoch }
 // Respons:    { candles: [{ epoch, open, high, low, close }], req_id }
-const WS_URL = 'wss://ws.derivws.com/websockets/v3?app_id=';
+// beberapa alamat server Deriv; dicoba berurutan bila satu tidak dapat dihubungi (mis. diblokir jaringan)
+const HOSTS = ['ws.derivws.com', 'ws.binaryws.com', 'green.derivws.com', 'blue.derivws.com', 'frontend.binaryws.com'];
+let hostIdx = 0;
 const GRAN = [60, 120, 180, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400];
 const MAX = 5000;
 
@@ -14,32 +16,41 @@ function failAll(msg) {
   for (const p of pending.values()) p.rej(new Error(msg));
   pending.clear();
 }
+function open1(host, appId) {
+  return new Promise((res, rej) => {
+    let ws;
+    try { ws = new WebSocket(`wss://${host}/websockets/v3?app_id=${encodeURIComponent(appId)}`); } catch (e) { return rej(e); }
+    const to = setTimeout(() => { try { ws.close(); } catch { /* */ } rej(new Error('waktu habis')); }, 8000);
+    ws.onopen = () => { clearTimeout(to); res(ws); };
+    ws.onerror = () => { clearTimeout(to); rej(new Error('ditolak')); };
+  });
+}
 function connect(appId) {
   if (conn && conn.appId === appId) return conn.ready;
   if (conn) { try { conn.ws.close(); } catch { /* */ } }
-  const ws = new WebSocket(WS_URL + encodeURIComponent(appId));
-  const c = { ws, appId };
-  c.ready = new Promise((res, rej) => {
-    const to = setTimeout(() => { rej(new Error('Deriv tidak dapat dihubungi (waktu habis)')); try { ws.close(); } catch { /* */ } }, 12000);
-    ws.onopen = () => {
-      clearTimeout(to); res(ws);
-      // jaga koneksi tetap hidup
-      c.ping = setInterval(() => { try { ws.send(JSON.stringify({ ping: 1 })); } catch { /* */ } }, 30000);
-    };
-    ws.onmessage = e => {
-      let m; try { m = JSON.parse(e.data); } catch { return; }
-      const p = pending.get(m.req_id); if (!p) return;
-      pending.delete(m.req_id);
-      if (m.error) p.rej(new Error(`Deriv: ${m.error.message || m.error.code}`)); else p.res(m);
-    };
-    const drop = () => {
-      clearTimeout(to); clearInterval(c.ping);
-      if (conn === c) conn = null;
-      failAll('Koneksi Deriv terputus');
-      rej(new Error('Deriv tidak dapat dihubungi'));
-    };
-    ws.onerror = drop; ws.onclose = drop;
-  });
+  const c = { appId };
+  c.ready = (async () => {
+    const tried = [];
+    for (let k = 0; k < HOSTS.length; k++) {
+      const host = HOSTS[(hostIdx + k) % HOSTS.length];
+      try {
+        const ws = await open1(host, appId);
+        hostIdx = (hostIdx + k) % HOSTS.length; // ingat alamat yang berhasil
+        c.ws = ws; c.host = host;
+        c.ping = setInterval(() => { try { ws.send(JSON.stringify({ ping: 1 })); } catch { /* */ } }, 30000);
+        ws.onmessage = e => {
+          let m; try { m = JSON.parse(e.data); } catch { return; }
+          const p = pending.get(m.req_id); if (!p) return;
+          pending.delete(m.req_id);
+          if (m.error) p.rej(new Error(`Deriv: ${m.error.message || m.error.code}`)); else p.res(m);
+        };
+        ws.onerror = ws.onclose = () => { clearInterval(c.ping); if (conn === c) conn = null; failAll('Koneksi Deriv terputus'); };
+        return ws;
+      } catch (e) { tried.push(`${host} (${e.message})`); }
+    }
+    if (conn === c) conn = null;
+    throw new Error('Deriv tidak dapat dihubungi dari jaringan ini — kemungkinan domain Deriv diblokir oleh provider internet. Dicoba: ' + tried.join(', '));
+  })();
   conn = c;
   return c.ready;
 }
