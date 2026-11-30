@@ -287,6 +287,7 @@ export function initDrawUI(ctx) {
         case 'log': return `<label class="chk dis"><input type="checkbox" disabled> Level fib berbasis skala log</label>`;
         case 'chk': return chk(a1, opt(d, a1), a2);
         case 'color': return row(a1, swatch('line', d.style.color, d.style.alpha));
+        case 'pickAgain': return row('Pilihan', `<span class="vcur">${a1 === 'icon' ? esc(opt(d, 'glyph')) + '\uFE0E' : esc(String(opt(d, 'glyph')).split('|')[0])}</span><button class="ghost" data-x="repick" data-kind="${a1}">Ganti…</button>`);
         case 'labelFont': return row(a1, `${swatch('o:' + a2, opt(d, a2))}${sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v]))}<button class="tbtn ${opt(d, 'labelBold') ? 'on' : ''}" data-ob="labelBold"><b>B</b></button><button class="tbtn ${opt(d, 'labelItalic') ? 'on' : ''}" data-ob="labelItalic"><i>I</i></button>`);
         case 'areaO': return `<div class="fsec">${a2.toUpperCase()}</div><textarea data-f="${a1}" rows="4" placeholder="Kolom1 | Kolom2 | Kolom3">${esc(opt(d, a1))}</textarea>`;
         case 'emojiPin': return `<div class="frow"><span>${chk('emojiOn', opt(d, 'emojiOn'), 'Pin emoji')}</span><div class="fctl">${sel('emoji', opt(d, 'emoji'), ['🙂', '😀', '😎', '🤔', '😱', '🚀', '📈', '📉', '💰', '⚠️', '✅', '❌', '⭐', '🔥', '🎯', '📌', '🐂', '🐻'].map(e => [e, e]))}${swatch('o:pinCol', opt(d, 'pinCol'))}</div></div>`;
@@ -451,6 +452,7 @@ export function initDrawUI(ctx) {
     if (x === 'ok') return finish(true);
     if (x === 'rename') { const n = prompt('Nama gambar:', cur.name || TOOLS[cur.tool].name); if (n != null) { live(d => { d.name = n || undefined; }); renderSettings(); } return; }
     if (x === 'tpl') return templateMenu(xb, cur, renderSettings);
+    if (x === 'repick') return ctx.openVisualPicker(xb.dataset.kind, glyph => { live(d => { d.opt ||= {}; d.opt.glyph = glyph; }); renderSettings(); });
     if (x === 'openlink') { const u = opt(cur, 'link'); if (u) window.open(/^https?:/i.test(u) ? u : 'https://' + u, '_blank', 'noopener'); return; }
     if (x === 'stats') {
       const st = statSet(cur);

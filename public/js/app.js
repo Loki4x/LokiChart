@@ -1,5 +1,5 @@
 import { Chart, THEMES, DEFAULT_CS } from './chart.js';
-import { TOOLS, CATEGORIES, UTILITIES } from './tools.js';
+import { TOOLS, CATEGORIES, UTILITIES, VISUAL } from './tools.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds } from './datasource.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
@@ -673,6 +673,15 @@ $('#toolGrid').onclick = e => {
     if (['measure', 'eraser', 'zoomin'].includes(t.dataset.util) && chart().tool) togglePanel('drawPanel', false);
     return;
   }
+  if (t.dataset.tool && TOOLS[t.dataset.tool].picker) {
+    const id = t.dataset.tool;
+    togglePanel('drawPanel', false);
+    return openVisualPicker(TOOLS[id].picker, (kind, glyph) => {
+      const tid = { emoji: 'emoji', sticker: 'sticker', icon: 'iconmark' }[kind];
+      for (const c of allCharts()) c.nextOpt = { tool: tid, opt: { glyph } };
+      selectTool(tid);
+    });
+  }
   if (t.dataset.tool) {
     selectTool(chart().tool === t.dataset.tool ? null : t.dataset.tool);
     if (chart().tool) togglePanel('drawPanel', false); // panel ditutup setelah alat dipilih
@@ -688,8 +697,36 @@ const drawUI = initDrawUI({
   applyDefaults: () => { for (const c of allCharts()) { c.styleDefaults = state.styleDefaults; c.extraDefaults = state.extraDefaults; } },
   addLineAlert: d => editAlert(null, d),
   setAngleSnap: on => setAngleSnap(on),
+  openVisualPicker: (kind, cb) => openVisualPicker(kind, (k, glyph) => cb(glyph), true),
   copyDrawing: d => { clipDrawing = { symbol: act().cfg.symbol, d: JSON.parse(JSON.stringify(d)) }; localStorage.setItem('ac:clip', JSON.stringify(clipDrawing)); toast('Gambar disalin — tempel lewat menu judul simbol'); },
 });
+// ---------- Panel Visual: Emoji / Stiker / Ikon (seperti TradingView) ----------
+function openVisualPicker(kind, onPick, lockKind = false) {
+  document.querySelector('#visualPicker')?.remove();
+  const el = document.createElement('div');
+  el.id = 'visualPicker'; el.className = 'vpick';
+  document.body.appendChild(el);
+  const items = (k, sec) => k === 'sticker' ? sec[2].map(([t, col]) => `<button class="vst" data-g="${t}|${col}" style="--c:${col}">${t}</button>`).join('')
+    : sec[2].split(' ').filter(Boolean).map(g => `<button class="vg ${k === 'icon' ? 'mono' : ''}" data-g="${g}">${k === 'icon' ? g + '︎' : g}</button>`).join('');
+  function render(k) {
+    kind = k;
+    const secs = VISUAL[k];
+    el.innerHTML = `<div class="vp-head">${secs.map((sec, i) => `<button data-jump="${i}" class="${k === 'icon' ? 'mono' : ''}">${k === 'icon' ? sec[1] + '︎' : sec[1]}</button>`).join('')}<span class="spacer"></span><button data-x="close" class="vp-x">✕</button></div>
+      <div class="vp-body">${secs.map((sec, i) => `<div class="vp-sec" data-sec="${i}">${sec[0].toUpperCase()}</div><div class="vp-grid ${k}">${items(k, sec)}</div>`).join('')}</div>
+      ${lockKind ? '' : `<div class="vp-tabs">${[['emoji', 'Emoji'], ['sticker', 'Stiker'], ['icon', 'Ikon']].map(([v, n]) => `<button data-k="${v}" class="${v === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}`;
+  }
+  render(kind);
+  const close = () => { el.remove(); removeEventListener('pointerdown', outside, true); };
+  const outside = e => { if (!el.contains(e.target)) close(); };
+  setTimeout(() => addEventListener('pointerdown', outside, true), 50);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x === 'close') return close();
+    if (b.dataset.k) return render(b.dataset.k);
+    if (b.dataset.jump != null) return el.querySelector(`[data-sec="${b.dataset.jump}"]`)?.scrollIntoView({ block: 'start' });
+    if (b.dataset.g) { close(); onPick(kind, b.dataset.g); }
+  });
+}
 function onSelect(d) {
   drawUI.reset(); drawUI.render(d);
   if (!$('#treePanel').classList.contains('hidden')) renderTree();

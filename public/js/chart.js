@@ -741,8 +741,10 @@ export class Chart {
   }
 
   defaultExtras(tool) {
-    const x = this.extraDefaults?.[tool];
-    return x ? JSON.parse(JSON.stringify(x)) : {};
+    const x = this.extraDefaults?.[tool], out = x ? JSON.parse(JSON.stringify(x)) : {};
+    // pilihan dari panel Visual (emoji/stiker/ikon) untuk gambar berikutnya
+    if (this.nextOpt?.tool === tool) out.opt = { ...(out.opt || {}), ...this.nextOpt.opt };
+    return out;
   }
   defaultStyle(tool) {
     const s = this.styleDefaults?.[tool];

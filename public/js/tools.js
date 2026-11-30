@@ -152,6 +152,7 @@ export const CATEGORIES = [
   ['proyeksi', 'Proyeksi dan pengukuran'],
   ['bentuk', 'Bentuk-bentuk geometris'],
   ['teks', 'Anotasi'],
+  ['visual', 'Visual'],
 ];
 
 // Alat utilitas (bukan gambar) untuk tab "Peralatan" — ditangani di app.js
@@ -541,6 +542,36 @@ function linkCard(g, a, d, ico, label) {
   textBox(g, d, a.x, a.y, { align: 'left', valign: 'bottom', lines, color: '#131722', font: '12px system-ui', bg: '#ffffff', border: '#d1d4dc', pad: 8, hit: true });
   g.circle(a, 3, { fill: '#2962ff' });
 }
+
+// ---------- Visual: Emoji, Stiker, Ikon ----------
+export const VISUAL = {
+  emoji: [
+    ['Senyuman & Orang', '😀', '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 👋 🤚 ✋ 🖖 👌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🙏 💪 🧠 👀 👁️'],
+    ['Hewan & Alam', '🐶', '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🦅 🦉 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🐢 🐍 🦎 🐙 🦑 🦀 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🐘 🦏 🐪 🦒 🐃 🐂 🐄 🐎 🐑 🐐 🦌 🐕 🐈 🐓 🦃 🕊️ 🐇 🐁 🐿️ 🌵 🎄 🌲 🌳 🌴 🌱 🌿 ☘️ 🍀 🍁 🍂 🍃 🌷 🌹 🌺 🌸 🌼 🌻 🌞 🌝 🌛 🌚 🌕 🌙 🌎 🪐 ⭐ 🌟 ✨ ⚡ 🔥 🌈 ☀️ ⛅ ☁️ 🌧️ ⛈️ ❄️ ☃️ 💨 💧 🌊'],
+    ['Makanan & Minuman', '🍔', '🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍆 🥔 🥕 🌽 🌶️ 🥦 🍄 🥜 🍞 🥐 🥖 🧀 🥚 🍳 🥞 🥓 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍛 🍣 🍱 🍤 🍙 🍚 🍘 🍥 🍢 🍡 🍧 🍨 🍦 🥧 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🥛 ☕ 🍵 🥤 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🍾'],
+    ['Aktivitas', '⚽', '⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥅 🏒 🏑 🏏 ⛳ 🏹 🎣 🥊 🥋 ⛸️ 🎿 🏂 🏋️ 🤸 ⛹️ 🤺 🏇 🧘 🏄 🏊 🚴 🏆 🥇 🥈 🥉 🏅 🎖️ 🎗️ 🎫 🎟️ 🎪 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩'],
+    ['Perjalanan & Tempat', '🚀', '🚗 🚕 🚙 🚌 🏎️ 🚓 🚑 🚒 🚚 🚜 🏍️ 🚲 🛴 🚨 🚔 🚍 🚘 🚖 🚡 🚠 🚃 🚋 🚝 🚄 🚅 🚂 ✈️ 🛫 🛬 🚁 🚀 🛸 🛰️ ⛵ 🚤 🛳️ 🚢 ⚓ ⛽ 🚧 🚦 🗺️ 🗿 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 🎠 ⛲ 🏖️ 🏝️ 🌋 ⛰️ 🏔️ 🏕️ 🏠 🏡 🏢 🏬 🏦 🏥 🏛️ ⛪ 🕌 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉'],
+    ['Objek', '💡', '⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💾 💿 📷 📹 🎥 📞 ☎️ 📺 📻 🎙️ ⏱️ ⏰ ⌛ ⏳ 📡 🔋 🔌 💡 🔦 🕯️ 🧯 💸 💵 💴 💶 💷 💰 💳 💎 ⚖️ 🔧 🔨 ⚒️ 🛠️ ⛏️ 🔩 ⚙️ 🧲 🔫 💣 🔪 🛡️ 🔮 📿 💈 🔭 🔬 💊 💉 🧬 🌡️ 🧹 🧺 🧻 🚽 🛁 🔑 🗝️ 🚪 🛋️ 🛏️ 🖼️ 🛍️ 🛒 🎁 🎈 🎏 🎀 🎊 🎉 ✉️ 📩 📦 📜 📃 📄 📑 📊 📈 📉 📆 📅 🗑️ 📇 🗃️ 📋 📁 📂 📰 📓 📔 📒 📕 📗 📘 📙 📚 📖 🔖 🔗 📎 📐 📏 📌 📍 ✂️ 🖊️ ✒️ 🖌️ 🖍️ 📝 ✏️ 🔍 🔎 🔏 🔐 🔒 🔓'],
+    ['Simbol', '❤️', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ ☯️ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ ⛎ 🆔 ⚛️ ☢️ ☣️ 📴 📳 🈶 🆚 💮 🉐 ㊙️ ㊗️ 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ 💹 ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🏧 🚾 ♿ 🅿️ 🆗 🆙 🆒 🆕 🆓 🔟 🔢 #️⃣ *️⃣ ▶️ ⏸️ ⏯️ ⏹️ ⏺️ ⏭️ ⏮️ ⏩ ⏪ ⏫ ⏬ ◀️ 🔼 🔽 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↙️ ↖️ ↕️ ↔️ ↪️ ↩️ ⤴️ ⤵️ 🔀 🔁 🔂 🔄 🔃 ➕ ➖ ➗ ✖️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 ✔️ ☑️ 🔘 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🔶 🔷 🔸 🔹 🔺 🔻 💭 🗯️ 💬 🔔 🔕 📣 📢'],
+    ['Bendera', '🏁', '🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏴‍☠️ 🇮🇩 🇺🇸 🇬🇧 🇪🇺 🇯🇵 🇨🇳 🇰🇷 🇸🇬 🇲🇾 🇹🇭 🇻🇳 🇵🇭 🇮🇳 🇦🇺 🇳🇿 🇨🇦 🇨🇭 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇳🇱 🇸🇪 🇳🇴 🇩🇰 🇷🇺 🇹🇷 🇸🇦 🇦🇪 🇿🇦 🇧🇷 🇲🇽 🇭🇰'],
+  ],
+  sticker: [
+    ['Pasar', '🚀', [['🚀 TO THE MOON', '#2962ff'], ['🐂 BULL', '#089981'], ['🐻 BEAR', '#f23645'], ['💎 HODL', '#9c27b0'], ['📈 PUMP', '#089981'], ['📉 DUMP', '#f23645'], ['😱 FOMO', '#e91e63'], ['☀️ GM', '#ff9800'],
+      ['🙌 WAGMI', '#00bcd4'], ['💀 REKT', '#434651'], ['🐋 WHALE', '#1848cc'], ['🔥 HOT', '#f57c00']]],
+    ['Trading', '✅', [['BUY', '#089981'], ['SELL', '#f23645'], ['LONG', '#089981'], ['SHORT', '#f23645'], ['✅ TP', '#4caf50'], ['❌ SL', '#f23645'], ['⏳ WAIT', '#787b86'], ['🎯 TARGET', '#673ab7'],
+      ['⚠️ RISK', '#ff9800'], ['💰 PROFIT', '#388e3c'], ['🔁 RETEST', '#0097a7'], ['🧲 LIKUIDITAS', '#c2185b']]],
+  ],
+  icon: [
+    ['Senyuman & Orang', '☺', '☺ ☹ ☻ ♀ ♂ ⚲ ✋ ✌ ☝ ✍'],
+    ['Simbol & Bendera', '⚑', '⚐ ⚑ ♥ ★ ☆ ✖ ⏻ ✔ ✘ ✚ ━ ✱ ❗ ❓ ℹ ⊕ ⊖ ⊗ ⊙ ◉ ○ ● ◆ ◇ ■ □ ▲ △ ▼ ▽ ♠ ♣ ♦ ♪ ♫ ⚠ ☢ ☣ ⚛ ∞ ✓ ✗'],
+    ['Alam', '☾', '☀ ☁ ☂ ☃ ☄ ☾ ☽ ⚡ ❄ ✿ ❀ ❁ ✾ ☘ ⚘ ♨'],
+    ['Mata Uang', '$', '€ £ $ ₹ ¥ ₽ ₿ ₩ ₺ ₫ ₱ ₦ ¢ ₴ ₸ Rp'],
+    ['Objek', '⚙', '⚙ ⌂ ⌕ ⏰ ✈ ✏ ⚓ ⚒ ⚔ ⚖ ⚗ ✂ ✉ ☎ ⌛ ⌚ ⏳ ⚿ ☕ ♛ ♚ ⚐ ✎ ✐'],
+    ['Tanda Panah', '➜', '← → ↑ ↓ ↔ ↕ ‹ › « » ⇦ ⇨ ⇧ ⇩ ⬅ ➡ ⬆ ⬇ ▶ ◀ ⤴ ⤵ ↩ ↪ ↻ ↺ ➜ ➤ ➔ ⟵ ⟶ ⇄ ⇅ ⤢ ⤡'],
+  ],
+};
+const VIS_SIZES = [16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 128].map(v => [v, v + 'px']);
+function glyphBox(g, a, s) { const r = [{ x: a.x - s / 2, y: a.y - s / 2 }, { x: a.x + s / 2, y: a.y - s / 2 }, { x: a.x + s / 2, y: a.y + s / 2 }, { x: a.x - s / 2, y: a.y + s / 2 }]; g.area(r, 'rgba(0,0,0,0)'); }
 
 export const TOOLS = {
   // ===================== PERALATAN TREN =====================
@@ -1377,6 +1408,28 @@ export const TOOLS = {
   idea: {
     name: 'Ide', cat: 'teks', n: 1, icon: 'M9 18H15 M10 21H14 M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3Z', editTab: 'corak', tabs: ['corak'], defOpt: { link: '' }, ui: [['linkIn', 'Masukkan tautan ke dalam ide']],
     build: (g, [a], d) => linkCard(g, a, d, '💡', 'Ide'),
+  },
+  // ===================== VISUAL =====================
+  emoji: {
+    name: 'Emoji', cat: 'visual', n: 1, picker: 'emoji', icon: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M8 14s1.5 2 4 2 4-2 4-2 M9 9h.01 M15 9h.01', tabs: ['corak', 'koordinat', 'visibilitas'],
+    defOpt: { glyph: '🙂', vsize: 40 }, ui: [['selO', 'vsize', 'Ukuran', VIS_SIZES], ['pickAgain', 'emoji']],
+    build(g, [a], d) { const s = +opt(d, 'vsize'); glyphBox(g, a, s); g.text(a.x, a.y + s * 0.05, opt(d, 'glyph'), { align: 'center', font: `${s}px system-ui`, dash: [] }); },
+  },
+  sticker: {
+    name: 'Stiker', cat: 'visual', n: 1, picker: 'sticker', icon: 'M5 3H15L21 9V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M15 3V9H21', tabs: ['corak', 'koordinat', 'visibilitas'],
+    defOpt: { glyph: '🚀 TO THE MOON|#2962ff', vsize: 20 }, ui: [['selO', 'vsize', 'Ukuran', VIS_SIZES], ['pickAgain', 'sticker']],
+    build(g, [a], d) {
+      const [txt, col] = String(opt(d, 'glyph')).split('|'), s = +opt(d, 'vsize');
+      const w = [...txt].length * s * 0.78 + s * 1.6, h = s * 1.8;
+      const r = [{ x: a.x - w / 2, y: a.y - h / 2 }, { x: a.x + w / 2, y: a.y - h / 2 }, { x: a.x + w / 2, y: a.y + h / 2 }, { x: a.x - w / 2, y: a.y + h / 2 }];
+      g.area(r, col || '#2962ff').poly([...r, r[0]], { color: '#ffffff', width: Math.max(2, s / 8), dash: [] });
+      g.text(a.x, a.y + 1, txt, { align: 'center', color: '#ffffff', font: `bold ${s}px system-ui`, dash: [] });
+    },
+  },
+  iconmark: {
+    name: 'Ikon', cat: 'visual', n: 1, picker: 'icon', icon: 'M12 21s-7-4.5-9-9.5C1.5 7.5 4 4 7.5 4c2 0 3.5 1 4.5 2.5C13 5 14.5 4 16.5 4 20 4 22.5 7.5 21 11.5 19 16.5 12 21 12 21Z', tabs: ['corak', 'koordinat', 'visibilitas'],
+    defStyle: { color: '#2962ff', width: 2, dash: [] }, defOpt: { glyph: '★', vsize: 36 }, ui: [['color', 'Warna'], ['selO', 'vsize', 'Ukuran', VIS_SIZES], ['pickAgain', 'icon']],
+    build(g, [a], d) { const s = +opt(d, 'vsize'); glyphBox(g, a, s); g.text(a.x, a.y + s * 0.05, opt(d, 'glyph') + '︎', { align: 'center', color: d.style.color, font: `${s}px system-ui`, dash: [] }); },
   },
 };
 
