@@ -541,3 +541,12 @@ label.chk.dis { color: var(--muted); }
 .menu.ddpop label.mi.chk { padding: 9px 10px; font-size: 15px; gap: 12px; white-space: nowrap; }
 .menu.ddpop label.mi.chk input { width: 20px; height: 20px; accent-color: var(--black); }
 @keyframes lcDdIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+/* semua pilihan tarik-turun di dialog gambar */
+.ds-box select.sel-hidden { display: none !important; }
+.selbtn.dd.sm { min-width: 0; max-width: 220px; height: 38px; font-size: 14px; gap: 6px; padding: 0 8px 0 10px; }
+.selbtn.dd svg.i { width: 26px; height: 14px; flex: none; }
+.selbtn.dd span { display: inline-flex; align-items: center; gap: 6px; }
+.menu.ddpop.list { max-height: min(320px, 60vh); overflow-y: auto; }
+.menu.ddpop.list .mi.opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: 15px; border-radius: 6px; white-space: nowrap; }
+.menu.ddpop.list .mi.opt svg.i { width: 26px; height: 14px; }
+.menu.ddpop.list .mi.opt.on { background: var(--soft); font-weight: 600; color: var(--text); }

@@ -458,8 +458,39 @@ export function initDrawUI(ctx) {
       <div class="ds-body">${body}</div>
       <div class="ds-foot"><button class="ghost" data-x="tpl">Template ▾</button><span class="spacer"></span><button class="ghost" data-x="cancel">Batal</button><button class="primary" data-x="ok">Ok</button></div>`;
     dlg.querySelector('.ds-body').scrollTop = scroll;
+    enhanceSelects(dlg.querySelector('.ds-box'));
   }
   function live(fn) { fn(cur); ctx.chart().invalidate(); }
+  // ganti <select> bawaan dengan tombol tarik-turun bergaya TradingView (select asli tetap dipakai untuk nilainya)
+  const DASH_KEYS = ['solid', 'dash', 'dot'];
+  const optLabel = o => DASH_KEYS.includes(o.value) && o.parentElement.querySelectorAll('option').length === 3 ? `${dashSvg(o.value)}<span>${esc(o.textContent)}</span>` : `<span>${esc(o.textContent)}</span>`;
+  function enhanceSelects(root) {
+    root.querySelectorAll('select').forEach((sl, k) => {
+      if (sl.dataset.enh) return;
+      sl.dataset.enh = '1'; sl.classList.add('sel-hidden');
+      const o = sl.options[sl.selectedIndex] || sl.options[0];
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'selbtn dd sm'; b.dataset.dsel = String(k);
+      b.innerHTML = `${o ? optLabel(o) : ''}${CHEV}`;
+      if (sl.style.fontFamily) b.style.fontFamily = sl.style.fontFamily;
+      if (o?.getAttribute('style')) b.querySelector('span')?.setAttribute('style', o.getAttribute('style'));
+      sl.after(b); b._sel = sl;
+    });
+  }
+  function openSelect(b) {
+    const sl = b._sel;
+    openPop(b, [...sl.options].map(o => `<button class="mi opt ${o.selected ? 'on' : ''}" data-v="${esc(o.value)}" ${o.getAttribute('style') ? `style="${esc(o.getAttribute('style'))}"` : ''}>${optLabel(o)}</button>`).join(''), ev => {
+      if (ev.type !== 'click') return;
+      const it = ev.target.closest('[data-v]'); if (!it) return;
+      sl.value = it.dataset.v;
+      closePop();
+      sl.dispatchEvent(new Event('change', { bubbles: true }));
+      // tombol mungkin sudah dirender ulang; perbarui bila masih ada
+      if (b.isConnected) { const o = sl.options[sl.selectedIndex]; b.innerHTML = `${optLabel(o)}${CHEV}`; if (o.getAttribute('style')) b.querySelector('span').setAttribute('style', o.getAttribute('style')); }
+    }, 'ddpop list');
+    dropUnder(b);
+    popover.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  }
   dlg.addEventListener('click', e => {
     if (e.target === dlg) return finish(false);
     const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; dlg.querySelector('.ds-body').scrollTop = 0; return renderSettings(); }
@@ -479,6 +510,8 @@ export function initDrawUI(ctx) {
       }, 'ddpop');
       return dropUnder(xb);
     }
+    const dsb = e.target.closest('[data-dsel]');
+    if (dsb) { if (dsb.classList.contains('open')) return closePop(); return openSelect(dsb); }
     if ((x === 'extpop' || x === 'stats') && xb.classList.contains('open')) return closePop();
     if (x === 'extpop') {
       const ex = opt(cur, 'extend'), L = ex === 'left' || ex === 'both', R = ex === 'right' || ex === 'both';
