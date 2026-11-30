@@ -9,7 +9,7 @@ const rgba = (hex, a) => {
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 };
 // warna isi: ikuti pengaturan "Latar belakang" di dialog pengaturan gambar
-export const fillOf = (d, a = 0.15) => d.style.fillOn === false ? 'rgba(0,0,0,0)' : d.style.fill || rgba(d.style.color, a);
+export const fillOf = (d, a = 0.15) => !fillOnOf(d) ? 'rgba(0,0,0,0)' : d.style.fill || rgba(d.style.color, a);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const fmtN = (v, k = 3) => (Math.round(v * 10 ** k) / 10 ** k).toString();
@@ -149,10 +149,9 @@ export const CATEGORIES = [
   ['tren', 'Peralatan Tren'],
   ['fib', 'Gann dan Fibonacci'],
   ['motif', 'Motif'],
-  ['proyeksi', 'Proyeksi dan Pengukuran'],
-  ['kuas', 'Kuas'],
-  ['teks', 'Teks dan Catatan'],
-  ['bentuk', 'Bentuk'],
+  ['proyeksi', 'Proyeksi dan pengukuran'],
+  ['bentuk', 'Bentuk-bentuk geometris'],
+  ['teks', 'Anotasi'],
 ];
 
 // Alat utilitas (bukan gambar) untuk tab "Peralatan" — ditangani di app.js
@@ -487,6 +486,20 @@ function rangeTool(price, date) {
     const by = below ? Math.max(a.y, b.y) + 14 : Math.min(a.y, b.y) - 14 - (lines.length - 1) * fs;
     lines.forEach((t, k) => g.text((a.x + b.x) / 2, by + k * fs, t, { align: 'center', color: opt(d, 'labelColor'), bg: opt(d, 'labelBgOn') ? opt(d, 'labelBg') : undefined, font: `${opt(d, 'fontSize')}px system-ui`, dash: [] }));
   };
+}
+
+// ujung garis (Kuas, Jalur, Kurva): biasa / panah di kiri & kanan
+function lineEnds(g, P, d) {
+  if (P.length < 2) return;
+  const ah = 8 + d.style.width * 2;
+  if (opt(d, 'rightEnd') === 'arrow') g.arrowHead(P[P.length - 2], P[P.length - 1], ah, { dash: [] });
+  if (opt(d, 'leftEnd') === 'arrow') g.arrowHead(P[1], P[0], ah, { dash: [] });
+}
+// perpanjang kurva searah garis singgung di ujungnya
+function curveExt(g, P, d) {
+  const ext = opt(d, 'extend');
+  if ((ext === 'left' || ext === 'both') && P.length > 1) g.ray(P[0], { x: 2 * P[0].x - P[1].x, y: 2 * P[0].y - P[1].y });
+  if ((ext === 'right' || ext === 'both') && P.length > 1) { const n = P.length; g.ray(P[n - 1], { x: 2 * P[n - 1].x - P[n - 2].x, y: 2 * P[n - 1].y - P[n - 2].y }); }
 }
 
 export const TOOLS = {
@@ -1088,17 +1101,6 @@ export const TOOLS = {
     build: rangeTool(true, true),
   },
 
-  // ===================== KUAS =====================
-  brush: {
-    name: 'Kuas', cat: 'kuas', n: 0, freehand: true, icon: 'M3 21c3 0 4-2 4-4s2-3 4-1-1 5-8 5Z M11 15L20 4',
-    build: (g, P) => g.poly(P),
-  },
-  highlighter: {
-    name: 'Stabilo', cat: 'kuas', n: 0, freehand: true, icon: 'M4 20H12 M7 16L15 4L20 8L12 20Z',
-    defStyle: { color: '#ffeb3b', width: 3, dash: [] },
-    build: (g, P, d) => g.poly(P, { width: d.style.width * 5, color: fillOf(d, 0.4) }),
-  },
-
   // ===================== TEKS DAN CATATAN =====================
   pricelabel: {
     name: 'Label Harga', cat: 'teks', n: 1, icon: 'M3 8H15L21 12L15 16H3Z',
@@ -1123,7 +1125,7 @@ export const TOOLS = {
     },
   },
   signpost: {
-    name: 'Penanda', cat: 'teks', n: 1, needsText: true, icon: 'M12 21V9 M5 3H19V9H5Z',
+    name: 'Papan Tanda', cat: 'teks', n: 1, needsText: true, icon: 'M12 21V9 M5 3H19V9H5Z',
     build(g, [a], d, c) {
       g.seg({ x: a.x, y: a.y }, { x: a.x, y: a.y - 34 }, { width: 1, dash: [3, 3] });
       g.circle(a, 3, { fill: d.style.color });
@@ -1138,67 +1140,108 @@ export const TOOLS = {
       g.poly([a, { x: a.x + 4, y: a.y - 6 }, { x: a.x + 12, y: a.y - 6 }], { fill: fillOf(d, 0.25), close: true, stroke: false });
     },
   },
+  // ===================== BENTUK-BENTUK GEOMETRIS (urutan seperti TradingView) =====================
+  brush: {
+    name: 'Kuas', cat: 'bentuk', n: 0, freehand: true, icon: 'M3 21c3 0 4-2 4-4s2-3 4-1-1 5-8 5Z M11 15L20 4', tabs: ['corak', 'visibilitas'],
+    defOpt: { fillOn: false }, ui: [['lineEnds', 'Garis'], ['fillC']],
+    build: (g, P, d) => { if (P.length > 2 && fillOnOf(d)) g.area(P, fillOf(d, 0.2)); g.poly(P); lineEnds(g, P, d); },
+  },
+  highlighter: {
+    name: 'Penanda', cat: 'bentuk', n: 0, freehand: true, icon: 'M4 20H12 M7 16L15 4L20 8L12 20Z', tabs: ['corak', 'visibilitas'],
+    defStyle: { color: '#f7525f', width: 2, dash: [] }, defOpt: { hlWidth: 20 },
+    ui: [['color', 'Garis'], ['selO', 'hlWidth', 'Ketebalan', [5, 10, 15, 20, 25, 30, 40, 50].map(v => [v, v + 'px'])]],
+    build: (g, P, d) => g.poly(P, { width: +opt(d, 'hlWidth'), color: rgba(d.style.color, 0.35), dash: [] }),
+  },
+  arrowmarker: {
+    name: 'Penanda Panah', cat: 'bentuk', n: 2, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], icon: 'M4 20L15 9 M10 6H18V14Z', ui: [['color', 'Warna']],
+    build(g, [a, b], d) {
+      if (!b) return;
+      const dv = dir(a, b); if (!dv) return;
+      const L = Math.hypot(b.x - a.x, b.y - a.y), nx = -dv.y, ny = dv.x;
+      const head = Math.min(L * 0.45, 40), hw = Math.max(8, head * 0.55), sw = hw * 0.4, tw = 1.5;
+      const base = { x: b.x - dv.x * head, y: b.y - dv.y * head };
+      const P = (p, k) => ({ x: p.x + nx * k, y: p.y + ny * k });
+      g.area([P(a, tw), P(base, sw), P(base, hw), b, P(base, -hw), P(base, -sw), P(a, -tw)], d.style.color);
+    },
+  },
+  arrow: { name: 'Panah', cat: 'bentuk', n: 2, icon: I.arrow, line: true, defOpt: { rightEnd: 'arrow' }, build: lineTool },
   arrowup: {
-    name: 'Penanda Panah Naik', cat: 'teks', n: 1, icon: 'M12 20V5 M6 11L12 5L18 11',
+    name: 'Tanda panah ke atas', cat: 'bentuk', n: 1, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], icon: 'M12 20V5 M6 11L12 5L18 11', ui: [['color', 'Panah']],
     defStyle: { color: '#089981', width: 2, dash: [] },
-    build: (g, [a], d) => g.area([{ x: a.x, y: a.y }, { x: a.x + 9, y: a.y + 12 }, { x: a.x + 4, y: a.y + 12 }, { x: a.x + 4, y: a.y + 24 }, { x: a.x - 4, y: a.y + 24 }, { x: a.x - 4, y: a.y + 12 }, { x: a.x - 9, y: a.y + 12 }], d.style.color),
+    build: (g, [a], d) => g.area([{ x: a.x, y: a.y }, { x: a.x + 11, y: a.y + 13 }, { x: a.x + 5, y: a.y + 13 }, { x: a.x + 5, y: a.y + 28 }, { x: a.x - 5, y: a.y + 28 }, { x: a.x - 5, y: a.y + 13 }, { x: a.x - 11, y: a.y + 13 }], d.style.color),
   },
   arrowdown: {
-    name: 'Penanda Panah Turun', cat: 'teks', n: 1, icon: 'M12 4V19 M6 13L12 19L18 13',
+    name: 'Tanda panah ke bawah', cat: 'bentuk', n: 1, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], icon: 'M12 4V19 M6 13L12 19L18 13', ui: [['color', 'Panah']],
     defStyle: { color: '#f23645', width: 2, dash: [] },
-    build: (g, [a], d) => g.area([{ x: a.x, y: a.y }, { x: a.x + 9, y: a.y - 12 }, { x: a.x + 4, y: a.y - 12 }, { x: a.x + 4, y: a.y - 24 }, { x: a.x - 4, y: a.y - 24 }, { x: a.x - 4, y: a.y - 12 }, { x: a.x - 9, y: a.y - 12 }], d.style.color),
+    build: (g, [a], d) => g.area([{ x: a.x, y: a.y }, { x: a.x + 11, y: a.y - 13 }, { x: a.x + 5, y: a.y - 13 }, { x: a.x + 5, y: a.y - 28 }, { x: a.x - 5, y: a.y - 28 }, { x: a.x - 5, y: a.y - 13 }, { x: a.x - 11, y: a.y - 13 }], d.style.color),
   },
-
-  // ===================== BENTUK =====================
+  rect: {
+    name: 'Persegi', cat: 'bentuk', n: 2, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], icon: I.rect, defOpt: { midOn: false, midCol: '#9c27b0', midDash: [4, 4] },
+    ui: [['extend'], ['line', 'Batas'], ['midLine'], ['fillC']],
+    build(g, [a, b], d) {
+      if (!b) return;
+      const ext = opt(d, 'extend');
+      const x0 = ext === 'left' || ext === 'both' ? -1e5 : Math.min(a.x, b.x), x1 = ext === 'right' || ext === 'both' ? 1e5 : Math.max(a.x, b.x);
+      const pts = [{ x: x0, y: a.y }, { x: x1, y: a.y }, { x: x1, y: b.y }, { x: x0, y: b.y }];
+      g.area(pts, fillOf(d, 0.15)).poly([...pts, pts[0]]);
+      if (opt(d, 'midOn')) g.seg({ x: x0, y: (a.y + b.y) / 2 }, { x: x1, y: (a.y + b.y) / 2 }, { color: opt(d, 'midCol'), dash: opt(d, 'midDash'), width: 1 });
+    },
+  },
   rotrect: {
-    name: 'Persegi Diputar', cat: 'bentuk', n: 3, icon: 'M3 12L12 3L21 12L12 21Z',
+    name: 'Persegi Terputar', cat: 'bentuk', n: 3, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], icon: 'M3 12L12 3L21 12L12 21Z', ui: [['line', 'Batas'], ['fillC']],
     build(g, [a, b, c3], d) {
-      if (!c3) return g.seg(a, b);
+      if (!c3) return b && g.seg(a, b);
       const dv = dir(a, b); if (!dv) return;
       const nx = -dv.y, ny = dv.x, off = (c3.x - a.x) * nx + (c3.y - a.y) * ny;
       const pts = [a, b, { x: b.x + nx * off, y: b.y + ny * off }, { x: a.x + nx * off, y: a.y + ny * off }];
       g.area(pts, fillOf(d, 0.15)).poly([...pts, a]);
     },
   },
-  circle: {
-    name: 'Lingkaran', cat: 'bentuk', n: 2, icon: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0',
-    build: (g, [a, b], d) => g.circle(a, Math.hypot(b.x - a.x, b.y - a.y), { fill: fillOf(d, 0.15) }),
-  },
-  triangle: {
-    name: 'Segitiga', cat: 'bentuk', n: 3, icon: 'M12 3L22 20H2Z',
-    build: (g, P, d) => P.length < 3 ? g.seg(P[0], P[1]) : g.area(P, fillOf(d, 0.15)).poly([...P, P[0]]),
-  },
-  arcshape: {
-    name: 'Busur', cat: 'bentuk', n: 3, icon: 'M3 18Q12 0 21 18',
-    build: (g, P, d) => P.length < 3 ? g.seg(P[0], P[1]) : g.poly(quad(P[0], ctrlThrough(P[0], P[2], P[1]), P[2]), { fill: fillOf(d, 0.12), close: true }),
-  },
-  curve: {
-    name: 'Kurva', cat: 'bentuk', n: 3, icon: 'M3 18Q8 2 21 12',
-    build: (g, P) => P.length < 3 ? g.seg(P[0], P[1]) : g.poly(quad(P[0], P[2], P[1])).seg(P[0], P[2], { dash: [2, 3], width: 1, color: '#9598a1' }).seg(P[2], P[1], { dash: [2, 3], width: 1, color: '#9598a1' }),
-  },
-  doublecurve: {
-    name: 'Kurva Ganda', cat: 'bentuk', n: 4, icon: 'M2 12C6 0 10 0 12 12S18 24 22 12',
-    build: (g, P) => P.length < 4 ? g.poly(P) : g.poly(cubic(P[0], P[2], P[3], P[1])),
-  },
   path: {
-    name: 'Jalur', cat: 'bentuk', n: Infinity, icon: 'M3 20L8 10L14 14L21 4 M18 4H21V7',
-    build: (g, P) => { g.poly(P); if (P.length > 1) g.arrowHead(P[P.length - 2], P[P.length - 1], 10); },
+    name: 'Jalur', cat: 'bentuk', n: Infinity, icon: 'M3 20L8 10L14 14L21 4 M18 4H21V7', tabs: ['corak', 'visibilitas'], defOpt: { rightEnd: 'arrow' },
+    ui: [['lineEnds', 'Garis']],
+    build: (g, P, d) => { g.poly(P); lineEnds(g, P, d); },
   },
-  polyline: {
-    name: 'Polyline', cat: 'bentuk', n: Infinity, icon: 'M3 18L8 6L16 9L21 19Z',
-    build: (g, P, d) => P.length > 2 ? g.area(P, fillOf(d, 0.12)).poly([...P, P[0]]) : g.poly(P),
-  },
-
-  // ===================== BENTUK & TEKS (lama) =====================
-  rect: {
-    name: 'Persegi Panjang', cat: 'bentuk', n: 2, icon: I.rect,
-    build: (g, [a, b], d) => g.area([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], fillOf(d, 0.15)).poly([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }, a]),
+  circle: {
+    name: 'Lingkaran', cat: 'bentuk', n: 2, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], icon: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', ui: [['line', 'Batas'], ['fillC']],
+    build: (g, [a, b], d) => b && g.circle(a, Math.hypot(b.x - a.x, b.y - a.y), { fill: fillOf(d, 0.15) }),
   },
   ellipse: {
-    name: 'Elips', cat: 'bentuk', n: 2, icon: I.ellipse,
-    build: (g, [a, b], d) => g.ellipse(mid(a, b), (b.x - a.x) / 2, (b.y - a.y) / 2, 0, { fill: fillOf(d, 0.15) }),
+    name: 'Elips', cat: 'bentuk', n: 2, icon: I.ellipse, tabs: ['corak', 'teks', 'visibilitas'], ui: [['line', 'Batas'], ['fillC']],
+    build: (g, [a, b], d) => b && g.ellipse(mid(a, b), (b.x - a.x) / 2, (b.y - a.y) / 2, 0, { fill: fillOf(d, 0.15) }),
   },
-  arrow: { name: 'Panah', cat: 'bentuk', n: 2, icon: I.arrow, line: true, defOpt: { rightEnd: 'arrow' }, build: lineTool },
+  polyline: {
+    name: 'Polyline', cat: 'bentuk', n: Infinity, icon: 'M3 18L8 6L16 9L21 19Z', tabs: ['corak', 'visibilitas'], ui: [['line', 'Batas'], ['fillC']],
+    build: (g, P, d) => P.length > 2 ? g.area(P, fillOf(d, 0.12)).poly([...P, P[0]]) : g.poly(P),
+  },
+  triangle: {
+    name: 'Segitiga', cat: 'bentuk', n: 3, icon: 'M12 3L22 20H2Z', tabs: ['corak', 'koordinat', 'visibilitas'], ui: [['line', 'Batas'], ['fillC']],
+    build: (g, P, d) => P.length < 3 ? g.seg(P[0], P[1] || P[0]) : g.area(P, fillOf(d, 0.15)).poly([...P, P[0]]),
+  },
+  arcshape: {
+    name: 'Busur', cat: 'bentuk', n: 3, icon: 'M3 18Q12 0 21 18', tabs: ['corak', 'visibilitas'], ui: [['line', 'Batas'], ['fillC']],
+    build: (g, P, d) => P.length < 3 ? g.seg(P[0], P[1] || P[0]) : g.poly(quad(P[0], ctrlThrough(P[0], P[2], P[1]), P[2]), { fill: fillOf(d, 0.12), close: true }),
+  },
+  curve: {
+    name: 'Kurva', cat: 'bentuk', n: 3, icon: 'M3 18Q8 2 21 12', tabs: ['corak', 'koordinat', 'visibilitas'], defOpt: { fillOn: false },
+    ui: [['lineEnds', 'Garis'], ['extend'], ['fillC']],
+    build(g, P, d) {
+      if (P.length < 3) return g.seg(P[0], P[1] || P[0]);
+      const pts = quad(P[0], P[2], P[1]);
+      if (fillOnOf(d)) g.area(pts, fillOf(d, 0.15));
+      g.poly(pts); curveExt(g, pts, d); lineEnds(g, pts, d);
+    },
+  },
+  doublecurve: {
+    name: 'Lengkungan ganda', cat: 'bentuk', n: 4, icon: 'M2 12C6 0 10 0 12 12S18 24 22 12', tabs: ['corak', 'koordinat', 'visibilitas'], defOpt: { fillOn: false },
+    ui: [['lineEnds', 'Garis'], ['extend'], ['fillC']],
+    build(g, P, d) {
+      if (P.length < 4) return g.poly(P);
+      const pts = cubic(P[0], P[2], P[3], P[1]);
+      if (fillOnOf(d)) g.area(pts, fillOf(d, 0.15));
+      g.poly(pts); curveExt(g, pts, d); lineEnds(g, pts, d);
+    },
+  },
   text: {
     name: 'Teks', cat: 'teks', n: 1, icon: I.text, needsText: true,
     build: (g, [a], d) => g.text(a.x, a.y, d.text || 'Teks', { font: `${(d.style.width || 1) * 4 + 10}px system-ui`, hit: true, dash: [] }),

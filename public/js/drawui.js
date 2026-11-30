@@ -232,7 +232,7 @@ export function initDrawUI(ctx) {
   const extRow = d => row('Perpanjang', sel('extend', opt(d, 'extend'), EXT_OPTS));
   const fillRow = (d, extra = '') => {
     const fc = d.style.fill || rgba(d.style.color, 0.15);
-    return `<div class="frow"><span>${chk('fillOn', d.style.fillOn !== false, 'Latar')}</span><div class="fctl">${extra || swatch('fill', fc.startsWith('rgba') ? d.style.color : fc, d.style.fill ? undefined : 0.15)}</div></div>`;
+    return `<div class="frow"><span>${chk('fillOn', fillOnOf(d), 'Latar')}</span><div class="fctl">${extra || swatch('fill', fc.startsWith('rgba') ? d.style.color : fc, d.style.fill ? undefined : 0.15)}</div></div>`;
   };
   function statsLabel(d) {
     const st = statSet(d);
@@ -286,6 +286,8 @@ export function initDrawUI(ctx) {
         case 'log': return `<label class="chk dis"><input type="checkbox" disabled> Level fib berbasis skala log</label>`;
         case 'chk': return chk(a1, opt(d, a1), a2);
         case 'color': return row(a1, swatch('line', d.style.color, d.style.alpha));
+        case 'lineEnds': return row(a1, `${swatch('line', d.style.color, d.style.alpha)}${dashSel('dash', d.style.dash)}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}${sel('leftEnd', opt(d, 'leftEnd'), [['normal', 'Kiri: biasa'], ['arrow', 'Kiri: panah']])}${sel('rightEnd', opt(d, 'rightEnd'), [['normal', 'Kanan: biasa'], ['arrow', 'Kanan: panah']])}`);
+        case 'midLine': return `<div class="frow"><span>${chk('midOn', opt(d, 'midOn'), 'Garis tengah')}</span><div class="fctl">${swatch('o:midCol', opt(d, 'midCol'))}${dashSel('midDash', opt(d, 'midDash'))}</div></div>`;
         case 'oc': return a3 ? `<div class="frow"><span>${chk(a3, opt(d, a3), a2)}</span><div class="fctl">${swatch('o:' + a1, opt(d, a1))}</div></div>` : row(a2, swatch('o:' + a1, opt(d, a1)));
         case 'oc2': { const sw = swatch('o:' + a1, opt(d, a1)) + swatch('o:' + a2, opt(d, a2)); return a4 ? `<div class="frow"><span>${chk(a4, opt(d, a4), a3)}</span><div class="fctl">${sw}</div></div>` : row(a3, sw); }
         case 'selO': return row(a2, sel(a1, opt(d, a1), a3));
@@ -499,7 +501,7 @@ export function initDrawUI(ctx) {
       else if (f === 'width') d.style.width = +el.value;
       else if (['leftEnd', 'rightEnd', 'extend', 'stats', 'statsPos'].includes(f)) d.opt[f] = el.value;
       else if (['middle', 'priceLabels', 'timeLabel', 'alwaysStats', 'labels', 'extendLines', 'oneColor'].includes(f)) d.opt[f] = el.checked;
-      else if (f === 'trendDash') d.opt.trendDash = DASHES.find(q => q[0] === el.value)[1];
+      else if (f === 'trendDash' || f === 'midDash') d.opt[f] = DASHES.find(q => q[0] === el.value)[1];
       else if (['levelFmt', 'labelH', 'labelV', 'degree'].includes(f)) d.opt[f] = el.value;
       else if (f === 'fontSize') d.opt.fontSize = +el.value;
       else if (f === 'fillPrice' || f === 'fillTime') { d.opt[f] = el.value / 100; d.opt[f + 'On'] = true; const b = el.nextElementSibling; if (b) b.textContent = el.value + '%'; }

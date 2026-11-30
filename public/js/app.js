@@ -601,6 +601,7 @@ function setMagnet(m) {
   toast({ off: 'Magnet: mati', weak: 'Magnet Lemah: menempel ke OHLC terdekat', strong: 'Magnet Kuat: selalu menempel ke OHLC' }[m]);
 }
 function renderToolTabs() {
+  if (!CATEGORIES.some(([k]) => k === state.panelTab)) state.panelTab = state.panelTab === 'kuas' ? 'bentuk' : state.panelTab === 'volume' ? 'proyeksi' : 'tren';
   $('#toolTabs').innerHTML = CATEGORIES.map(([k, n]) => `<button data-k="${k}" class="${state.panelTab === k ? 'on' : ''}">${n}</button>`).join('');
 }
 $('#toolTabs').onclick = e => { const k = e.target.dataset.k; if (k) { state.panelTab = k; save(); renderToolTabs(); renderToolGrid(); } };
