@@ -203,7 +203,7 @@ export function initDrawUI(ctx) {
   // isi dialog per jenis alat (mengikuti video Peralatan Tren)
   function specOf(id) {
     const t = TOOLS[id];
-    if (t.ui) return { kind: 'spec', tabs: t.tabs || ['corak', 'koordinat', 'visibilitas'] };
+    if (t.ui || t.tabs) return { kind: 'spec', tabs: t.tabs || ['corak', 'koordinat', 'visibilitas'] };
     if (PF_IDS.includes(id)) return { kind: 'pf', tabs: ['corak', 'koordinat', 'visibilitas'] };
     if (id === 'parallel') return { kind: 'channel', tabs: ALL_TABS };
     if (id === 'flattop' || id === 'disjoint') return { kind: 'flat', tabs: ['corak', 'teks', 'visibilitas'] };
@@ -263,9 +263,10 @@ export function initDrawUI(ctx) {
     const v = Math.round(opt(cur, key) * 100);
     return `<div class="frow"><span>${chk(onKey, onVal, label)}</span><div class="fctl"><input type="range" min="0" max="100" value="${v}" data-f="${key}" class="alpha"><b class="pv">${v}%</b></div></div>`;
   };
-  function specBody(d) {
+  function specBody(d) { return specItems(d, TOOLS[d.tool].ui); }
+  function specItems(d, list) {
     const dashSel = (key, val) => sel(key, dashKey(val), DASHES.map(([k, , n]) => [k, n]));
-    return TOOLS[d.tool].ui.map(([k, a1, a2, a3, a4]) => {
+    return (list || []).map(([k, a1, a2, a3, a4]) => {
       switch (k) {
         case 'trend': return `<div class="frow"><span>${chk('trendOn', opt(d, 'trendOn'), a1 || 'Garis tren')}</span><div class="fctl">${swatch('trend', opt(d, 'trendColor'))}${dashSel('trendDash', opt(d, 'trendDash'))}</div></div>`;
         case 'levelLine': return row('Garis Level', dashSel('dash', d.style.dash) + sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px'])));
@@ -286,6 +287,14 @@ export function initDrawUI(ctx) {
         case 'log': return `<label class="chk dis"><input type="checkbox" disabled> Level fib berbasis skala log</label>`;
         case 'chk': return chk(a1, opt(d, a1), a2);
         case 'color': return row(a1, swatch('line', d.style.color, d.style.alpha));
+        case 'labelFont': return row(a1, `${swatch('o:' + a2, opt(d, a2))}${sel('fontSize', opt(d, 'fontSize'), [8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v]))}<button class="tbtn ${opt(d, 'labelBold') ? 'on' : ''}" data-ob="labelBold"><b>B</b></button><button class="tbtn ${opt(d, 'labelItalic') ? 'on' : ''}" data-ob="labelItalic"><i>I</i></button>`);
+        case 'areaO': return `<div class="fsec">${a2.toUpperCase()}</div><textarea data-f="${a1}" rows="4" placeholder="Kolom1 | Kolom2 | Kolom3">${esc(opt(d, a1))}</textarea>`;
+        case 'emojiPin': return `<div class="frow"><span>${chk('emojiOn', opt(d, 'emojiOn'), 'Pin emoji')}</span><div class="fctl">${sel('emoji', opt(d, 'emoji'), ['🙂', '😀', '😎', '🤔', '😱', '🚀', '📈', '📉', '💰', '⚠️', '✅', '❌', '⭐', '🔥', '🎯', '📌', '🐂', '🐻'].map(e => [e, e]))}${swatch('o:pinCol', opt(d, 'pinCol'))}</div></div>`;
+        case 'imgPick': {
+          const src = opt(d, 'img');
+          return `<label class="imgpick">${src ? `<img src="${src}" alt="">` : '<b>Pilih gambar</b><small>JPG, PNG atau WEBP<br>Ukuran maks 2MB</small>'}<input type="file" accept="image/png,image/jpeg,image/webp" data-img hidden></label>`;
+        }
+        case 'linkIn': return `<p class="note">${a1}</p><input type="url" data-f="link" value="${esc(opt(d, 'link'))}" placeholder="https://" class="linkin">${opt(d, 'link') ? '<button class="ghost" data-x="openlink">Buka tautan ↗</button>' : ''}`;
         case 'lineEnds': return row(a1, `${swatch('line', d.style.color, d.style.alpha)}${dashSel('dash', d.style.dash)}${sel('width', d.style.width, [1, 2, 3, 4].map(w => [w, w + 'px']))}${sel('leftEnd', opt(d, 'leftEnd'), [['normal', 'Kiri: biasa'], ['arrow', 'Kiri: panah']])}${sel('rightEnd', opt(d, 'rightEnd'), [['normal', 'Kanan: biasa'], ['arrow', 'Kanan: panah']])}`);
         case 'midLine': return `<div class="frow"><span>${chk('midOn', opt(d, 'midOn'), 'Garis tengah')}</span><div class="fctl">${swatch('o:midCol', opt(d, 'midCol'))}${dashSel('midDash', opt(d, 'midDash'))}</div></div>`;
         case 'oc': return a3 ? `<div class="frow"><span>${chk(a3, opt(d, a3), a2)}</span><div class="fctl">${swatch('o:' + a1, opt(d, a1))}</div></div>` : row(a2, swatch('o:' + a1, opt(d, a1)));
@@ -371,10 +380,13 @@ export function initDrawUI(ctx) {
   }
   function teksBody(d, kind) {
     const t = TOOLS[d.tool], ts = d.textStyle || {};
-    let body = `<div class="frow"><div class="fctl left">${swatch('text', ts.color || d.style.color)}${sel('tsize', ts.size || 13, [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40].map(v => [v, v]))}
-        <button class="tbtn ${ts.bold ? 'on' : ''}" data-tb="bold"><b>B</b></button><button class="tbtn ${ts.italic ? 'on' : ''}" data-tb="italic"><i>I</i></button></div></div>
+    const defSize = ts.size || (t.ownText ? opt(d, 'fontSize') || 14 : 13);
+    let body = `<div class="frow"><div class="fctl left">${swatch('text', ts.color || d.style.color)}${sel('tsize', defSize, [8, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 40].map(v => [v, v]))}
+        ${t.teksNoBI ? '' : `<button class="tbtn ${ts.bold ? 'on' : ''}" data-tb="bold"><b>B</b></button><button class="tbtn ${ts.italic ? 'on' : ''}" data-tb="italic"><i>I</i></button>`}</div></div>
       <textarea data-f="text" rows="3" placeholder="Tambahkan teks">${esc(d.text || '')}</textarea>`;
-    if (!t.needsText) {
+    if (t.teksUi) body += specItems(d, t.teksUi);
+    if (t.teksAlign) body += row('Perataan teks', sel('valign', ts.valign || 'top', [['top', 'Teratas'], ['middle', 'Tengah']]));
+    else if (!t.needsText && !t.ownText) {
       const defH = kind === 'vline' ? 'right' : 'center';
       body += row('Penjajaran teks', sel('valign', ts.valign || 'top', [['top', 'Atas'], ['middle', 'Tengah'], ['bottom', 'Bawah']]) + sel('halign', ts.halign || defH, [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']]));
       if (kind === 'vline') body += row('Orientasi teks', sel('orient', ts.orient || 'horizontal', [['horizontal', 'Horizontal'], ['vertical', 'Vertikal']]));
@@ -439,6 +451,7 @@ export function initDrawUI(ctx) {
     if (x === 'ok') return finish(true);
     if (x === 'rename') { const n = prompt('Nama gambar:', cur.name || TOOLS[cur.tool].name); if (n != null) { live(d => { d.name = n || undefined; }); renderSettings(); } return; }
     if (x === 'tpl') return templateMenu(xb, cur, renderSettings);
+    if (x === 'openlink') { const u = opt(cur, 'link'); if (u) window.open(/^https?:/i.test(u) ? u : 'https://' + u, '_blank', 'noopener'); return; }
     if (x === 'stats') {
       const st = statSet(cur);
       return openPop(xb, (TOOLS[cur.tool].statItems || STAT_ITEMS).map(([k, n]) => `<label class="mi chk"><input type="checkbox" data-st="${k}" ${st.has(k) ? 'checked' : ''}> ${n}</label>`).join(''), ev => {
@@ -489,6 +502,7 @@ export function initDrawUI(ctx) {
   dlg.addEventListener('change', e => onField(e.target, e.type));
   function onField(el, type) {
     const f = el.dataset.f, c = ctx.chart();
+    if (el.dataset.img != null) { if (type === 'change' && el.files?.[0]) loadImage(el.files[0]); return; }
     if (el.dataset.vuOn || el.dataset.vuMin || el.dataset.vuMax || el.dataset.vuLo || el.dataset.vuHi) return onVis(el, type);
     if (f === 'pfkind') {
       if (type !== 'change') return;
@@ -537,8 +551,32 @@ export function initDrawUI(ctx) {
       else if (f && el.type === 'number') { const v = parseFloat(el.value); if (isFinite(v)) d.opt[f] = v; }
       else if (f && el.type === 'range') { d.opt[f] = el.value / 100; const b = el.nextElementSibling; if (b) b.textContent = el.value + '%'; }
       else if (f && el.tagName === 'SELECT') d.opt[f] = el.value;
+      else if (f && (el.tagName === 'TEXTAREA' || el.type === 'url' || el.type === 'text')) d.opt[f] = el.value;
     });
     if (type === 'change' && tab === 'input' && (el.dataset.pp != null || el.dataset.ptick != null)) renderSettings();
+  }
+  // alat "Gambar": perkecil gambar (maks 1024px) agar muat di penyimpanan
+  function loadImage(file) {
+    if (file.size > 2 * 1024 * 1024) { ctx.toast('Ukuran gambar maksimal 2MB'); return; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const k = Math.min(1, 1024 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        const url = cv.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.85);
+        live(d => {
+          d.opt ||= {}; d.opt.img = url;
+          // sesuaikan tinggi kotak dengan rasio gambar
+          const c = ctx.chart(), [a, b] = d.points;
+          if (a && b && a.t != null) { const A = c.toPx(a), B = c.toPx(b), w = Math.abs(B.x - A.x) || 160, h = w * cv.height / cv.width; b.p = c.yp(A.y + (B.y >= A.y ? 1 : -1) * h); }
+        });
+        renderSettings();
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
   }
   // baris visibilitas: centang + angka min + slider ganda + angka maks
   function onVis(el, type) {

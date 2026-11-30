@@ -441,3 +441,7 @@ body:not(.replaying) #tradePanel { display: none; }
 label.chk.dis { color: var(--muted); }
 .ds-body input.num { width: 110px; }
 .ds-body .frow .fctl .swatch + .swatch { margin-left: 2px; }
+.imgpick { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 140px; border-radius: 10px; background: var(--soft); cursor: pointer; text-align: center; margin: 8px 0 14px; overflow: hidden; }
+.imgpick small { color: var(--muted); }
+.imgpick img { max-width: 100%; max-height: 220px; display: block; }
+.ds-body input.linkin { width: 100%; padding: 10px; border: 2px solid #2962ff; border-radius: 8px; margin: 6px 0 12px; }

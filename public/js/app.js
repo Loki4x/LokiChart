@@ -140,6 +140,7 @@ class Pane {
     c.on('study', ({ id, rect }) => { setActive(this.idx); studyUI.show(this, id, rect); });
     c.on('legendcollapse', v => { state.legendCollapsed = v; save(); for (const p of panes) { p.chart.legendCollapsed = v; p.chart.invalidate(); } });
     c.on('dbltap', () => { setActive(this.idx); openChartSettings(); });
+    c.on('editnew', d => { setActive(this.idx); c.selected = d; onSelect(d); c.invalidate(); drawUI.openSettings(d, TOOLS[d.tool].editTab); });
     c.on('dbldraw', d => { setActive(this.idx); c.selected = d; onSelect(d); c.invalidate(); drawUI.openSettings(d); });
     c.on('drawstep', st => { if (this.idx === state.active) renderStep(st); });
     c.on('alertmove', al => { const a = alerts.find(x => x.id === al.id); if (a) { a.price = al.price; a.active = true; saveAlerts(); toast(`Peringatan dipindah ke ${c.fmt(al.price)}`); } });
@@ -984,6 +985,7 @@ async function bgPull() {
   saveAlerts();
   toast(`${tr.length} peringatan terpicu saat aplikasi ditutup — lihat Peringatan › Log`, 6000);
 }
+window.addEventListener('lc-redraw', () => { for (const c of allCharts()) c.invalidate(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) bgSync(); else bgPull(); });
 function syncAlerts() {
   for (const p of panes) { p.chart.alerts = alerts.filter(a => !a.drawId && a.symbol === p.cfg.symbol && a.broker === p.cfg.broker); p.chart.invalidate(); }

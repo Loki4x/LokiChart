@@ -22,6 +22,7 @@ export class Geo {
   circle(c, r, o = {}) { this.prims.push({ k: 'arc', c, r, a0: 0, a1: Math.PI * 2, ...o }); return this; }
   arc(c, r, a0, a1, o = {}) { this.prims.push({ k: 'arc', c, r, a0, a1, ...o }); return this; }
   ellipse(c, rx, ry, rot = 0, o = {}) { this.prims.push({ k: 'ellipse', c, rx, ry, rot, ...o }); return this; }
+  img(x, y, w, h, src, o = {}) { this.prims.push({ k: 'img', x, y, w, h, src, ...o }); return this; }
   text(x, y, s, o = {}) { this.prims.push({ k: 'text', x, y, s, ...o }); return this; }
   arrowHead(a, b, size = 10, o = {}) {
     const d = dir(a, b); if (!d) return this;
@@ -30,6 +31,14 @@ export class Geo {
     const p2 = { x: b.x - d.x * size - n.x * size * 0.5, y: b.y - d.y * size - n.y * size * 0.5 };
     return this.poly([p1, b, p2], o);
   }
+}
+
+// cache gambar (alat "Gambar"); setelah dimuat, minta chart menggambar ulang
+const IMGS = new Map();
+function imgOf(src) {
+  let im = IMGS.get(src);
+  if (!im) { im = new Image(); im.onload = () => window.dispatchEvent(new Event('lc-redraw')); im.src = src; IMGS.set(src, im); }
+  return im;
 }
 
 export function dir(a, b) {
@@ -63,6 +72,9 @@ export function render(ctx, geo, selected) {
       ctx.beginPath(); ctx.ellipse(p.c.x, p.c.y, Math.abs(p.rx), Math.abs(p.ry), p.rot, 0, Math.PI * 2);
       if (p.fill) { ctx.fillStyle = p.fill; ctx.fill(); }
       ctx.stroke();
+    } else if (p.k === 'img') {
+      const im = imgOf(p.src);
+      if (im.complete && im.naturalWidth) { ctx.globalAlpha = (st.alpha ?? 1) * (p.alpha ?? 1); ctx.drawImage(im, p.x, p.y, p.w, p.h); ctx.globalAlpha = st.alpha ?? 1; }
     } else if (p.k === 'text') {
       ctx.font = p.font || '12px system-ui, sans-serif';
       ctx.textAlign = p.align || 'left';
@@ -127,6 +139,7 @@ export function hit(geo, p, tol) {
       const v = (x * x) / (q.rx * q.rx || 1) + (y * y) / (q.ry * q.ry || 1);
       if (q.fill ? v <= 1.1 : Math.abs(Math.sqrt(v) - 1) * Math.min(Math.abs(q.rx), Math.abs(q.ry)) <= tol) return true;
     }
+    if (q.k === 'img' && p.x >= Math.min(q.x, q.x + q.w) && p.x <= Math.max(q.x, q.x + q.w) && p.y >= Math.min(q.y, q.y + q.h) && p.y <= Math.max(q.y, q.y + q.h)) return true;
     if (q.k === 'text' && q.hit) {
       if (Math.abs(p.x - q.x) < 60 && Math.abs(p.y - q.y) < 12) return true;
     }

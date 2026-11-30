@@ -502,6 +502,46 @@ function curveExt(g, P, d) {
   if ((ext === 'right' || ext === 'both') && P.length > 1) { const n = P.length; g.ray(P[n - 1], { x: 2 * P[n - 1].x - P[n - 2].x, y: 2 * P[n - 1].y - P[n - 2].y }); }
 }
 
+// ---------- Anotasi: kotak teks (warna/ukuran/B/I, latar, batas, pembungkus teks) ----------
+const UI_TXTBOX = [['oc', 'bg', 'Latar', 'bgOn'], ['oc', 'bd', 'Batas', 'bdOn'], ['chk', 'wrap', 'Pembungkus Teks']];
+const txtFont = d => { const ts = d.textStyle || {}; return `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || opt(d, 'fontSize') || 14}px system-ui`; };
+const labelFont = d => `${opt(d, 'labelItalic') ? 'italic ' : ''}${opt(d, 'labelBold') ? 'bold ' : ''}${opt(d, 'fontSize')}px system-ui`;
+function wrapLines(text, size, maxW) {
+  const cw = size * 0.56, maxC = Math.max(4, Math.floor(maxW / cw)), out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const w of para.split(' ')) {
+      if ((line + ' ' + w).trim().length > maxC && line) { out.push(line); line = w; } else line = (line + ' ' + w).trim();
+    }
+    out.push(line);
+  }
+  return out;
+}
+// menggambar kotak teks; mengembalikan batas kotak {x0,y0,x1,y1}
+function textBox(g, d, x, y, o = {}) {
+  const ts = d.textStyle || {}, size = ts.size || opt(d, 'fontSize') || 14, font = o.font || txtFont(d);
+  const empty = !d.text && !o.lines;
+  let lines = o.lines || (d.text ? (opt(d, 'wrap') ? wrapLines(d.text, size, 220) : d.text.split('\n')) : ['Tambahkan teks']);
+  const lh = size + 4, pad = o.pad ?? 4, w = Math.max(...lines.map(l => l.length)) * size * 0.56 + pad * 2, h = lines.length * lh + pad * 2 - 4;
+  const x0 = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x, y0 = o.valign === 'bottom' ? y - h : o.valign === 'middle' ? y - h / 2 : y;
+  const r = { x0, y0, x1: x0 + w, y1: y0 + h };
+  const rect = [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + h }, { x: x0, y: y0 + h }];
+  const bg = o.bg ?? (opt(d, 'bgOn') ? opt(d, 'bg') : null), bd = o.border ?? (opt(d, 'bdOn') ? opt(d, 'bd') : null);
+  if (o.measure) return r;
+  if (bg || o.hit) g.area(rect, bg || 'rgba(0,0,0,0)', { hitFill: true });
+  if (bd) g.poly([...rect, rect[0]], { color: bd, width: 1, dash: [] });
+  const col = o.color || ts.color || d.style.color;
+  lines.forEach((l, k) => g.text(x0 + pad, y0 + pad + k * lh + size / 2, l, { color: empty ? rgba(/^#/.test(col) ? col : '#787b86', 0.55) : col, font, dash: [] }));
+  return r;
+}
+function linkCard(g, a, d, ico, label) {
+  const link = opt(d, 'link') || '';
+  const short = link.replace(/^https?:\/\/(www\.)?/, '').slice(0, 28) + (link.length > 34 ? '…' : '');
+  const lines = [`${ico}  ${label}`, short || 'Tambahkan tautan'];
+  textBox(g, d, a.x, a.y, { align: 'left', valign: 'bottom', lines, color: '#131722', font: '12px system-ui', bg: '#ffffff', border: '#d1d4dc', pad: 8, hit: true });
+  g.circle(a, 3, { fill: '#2962ff' });
+}
+
 export const TOOLS = {
   // ===================== PERALATAN TREN =====================
   trendline: { name: 'Garis Tren', cat: 'tren', n: 2, icon: I.trend, line: true, build: lineTool },
@@ -1101,45 +1141,6 @@ export const TOOLS = {
     build: rangeTool(true, true),
   },
 
-  // ===================== TEKS DAN CATATAN =====================
-  pricelabel: {
-    name: 'Label Harga', cat: 'teks', n: 1, icon: 'M3 8H15L21 12L15 16H3Z',
-    build(g, [a], d, c) {
-      g.circle(a, 3, { fill: d.style.color });
-      g.text(a.x + 10, a.y - 16, c.fmt(a.p), { color: '#fff', bg: d.style.color, font: 'bold 11px system-ui', hit: true });
-      g.seg(a, { x: a.x + 8, y: a.y - 12 });
-    },
-  },
-  pricenote: {
-    name: 'Catatan Harga', cat: 'teks', n: 2, icon: 'M3 20L14 9 M14 5H21V12H14Z',
-    build(g, [a, b], d, c) {
-      g.seg(a, b); g.circle(a, 3, { fill: d.style.color });
-      g.text(b.x, b.y - 2, c.fmt(a.p), { color: '#fff', bg: d.style.color, align: 'center', base: 'bottom', font: 'bold 11px system-ui', hit: true });
-    },
-  },
-  flag: {
-    name: 'Bendera', cat: 'teks', n: 1, icon: 'M5 21V3 M5 4H18L15 8L18 12H5',
-    build(g, [a], d) {
-      g.seg(a, { x: a.x, y: a.y - 30 }, { width: 2 });
-      g.area([{ x: a.x, y: a.y - 30 }, { x: a.x + 22, y: a.y - 30 }, { x: a.x + 16, y: a.y - 24 }, { x: a.x + 22, y: a.y - 18 }, { x: a.x, y: a.y - 18 }], d.style.color);
-    },
-  },
-  signpost: {
-    name: 'Papan Tanda', cat: 'teks', n: 1, needsText: true, icon: 'M12 21V9 M5 3H19V9H5Z',
-    build(g, [a], d, c) {
-      g.seg({ x: a.x, y: a.y }, { x: a.x, y: a.y - 34 }, { width: 1, dash: [3, 3] });
-      g.circle(a, 3, { fill: d.style.color });
-      g.text(a.x, a.y - 36, d.text || 'Penanda', { color: '#fff', bg: d.style.color, align: 'center', base: 'bottom', font: '12px system-ui', hit: true });
-    },
-  },
-  note: {
-    name: 'Komentar', cat: 'teks', n: 1, needsText: true, icon: 'M4 4H20V16H9L4 20Z',
-    build(g, [a], d) {
-      const t = d.text || 'Komentar';
-      g.text(a.x + 4, a.y - 14, t, { color: '#131722', bg: fillOf(d, 0.25), font: '12px system-ui', hit: true });
-      g.poly([a, { x: a.x + 4, y: a.y - 6 }, { x: a.x + 12, y: a.y - 6 }], { fill: fillOf(d, 0.25), close: true, stroke: false });
-    },
-  },
   // ===================== BENTUK-BENTUK GEOMETRIS (urutan seperti TradingView) =====================
   brush: {
     name: 'Kuas', cat: 'bentuk', n: 0, freehand: true, icon: 'M3 21c3 0 4-2 4-4s2-3 4-1-1 5-8 5Z M11 15L20 4', tabs: ['corak', 'visibilitas'],
@@ -1242,16 +1243,140 @@ export const TOOLS = {
       g.poly(pts); curveExt(g, pts, d); lineEnds(g, pts, d);
     },
   },
+  // ===================== ANOTASI (urutan seperti TradingView) =====================
   text: {
-    name: 'Teks', cat: 'teks', n: 1, icon: I.text, needsText: true,
-    build: (g, [a], d) => g.text(a.x, a.y, d.text || 'Teks', { font: `${(d.style.width || 1) * 4 + 10}px system-ui`, hit: true, dash: [] }),
+    name: 'Teks', cat: 'teks', n: 1, icon: I.text, ownText: true, editTab: 'teks', tabs: ['teks', 'visibilitas'], teksUi: UI_TXTBOX,
+    defStyle: { color: '#2962ff', width: 2, dash: [] },
+    build(g, [a], d) { textBox(g, d, a.x, a.y, { align: 'left', valign: 'top', hit: true }); },
+  },
+  anchoredtext: {
+    name: 'Teks Terjangkar', cat: 'teks', n: 1, icon: 'M5 5H17 M11 5V17 M15 17L20 19L18 14', ownText: true, editTab: 'teks', tabs: ['teks', 'visibilitas'], teksUi: UI_TXTBOX,
+    defStyle: { color: '#2962ff', width: 2, dash: [] },
+    onCreate(d, c) { const P = c.toPx(d.points[0]); d.points = [{ fx: P.x / c.plot.w, fy: P.y / c.plot.h }]; },
+    build(g, [a], d) { textBox(g, d, a.x, a.y, { align: 'left', valign: 'top', hit: true }); },
   },
   callout: {
-    name: 'Catatan', cat: 'teks', n: 2, icon: I.callout, needsText: true,
+    name: 'Catatan', cat: 'teks', n: 2, icon: 'M7 3H17V11H13L12 14L11 11H7Z M12 14V21', ownText: true, editTab: 'teks', tabs: ['corak', 'teks', 'koordinat', 'visibilitas'],
+    defStyle: { color: '#131722', width: 1, dash: [] }, defOpt: { lblBgOn: true, lblBg: '#ffffff', lblBdOn: false, lblBd: '#787b86', lineCol: '#131722' },
+    ui: [['oc', 'lblBg', 'Latar Belakang Label', 'lblBgOn'], ['oc', 'lblBd', 'Batas Label', 'lblBdOn'], ['oc', 'lineCol', 'Warna Garis']],
     build(g, [a, b], d) {
-      g.seg(a, b);
-      g.text(b.x, b.y, d.text || 'Catatan', { color: '#fff', bg: d.style.color, align: 'center', font: '13px system-ui', hit: true });
+      if (!b) return;
+      g.seg(a, b, { color: opt(d, 'lineCol'), width: 1, dash: [] }); g.circle(a, 3, { fill: opt(d, 'lineCol') });
+      textBox(g, d, b.x, b.y, { align: 'center', valign: 'bottom', bg: opt(d, 'lblBgOn') && opt(d, 'lblBg'), border: opt(d, 'lblBdOn') && opt(d, 'lblBd'), hit: true });
     },
+  },
+  pricenote: {
+    name: 'Catatan Harga', cat: 'teks', n: 2, icon: 'M3 20L14 9 M14 5H21V12H14Z', ownText: true, tabs: ['corak', 'teks', 'koordinat', 'visibilitas'], teksAlign: true,
+    defOpt: { lblColor: '#ffffff', lblBgOn: true, lblBg: '#2962ff', lblBdOn: true, lblBd: '#2962ff', lineCol: '#2962ff', fontSize: 12 },
+    ui: [['labelFont', 'Teks Label', 'lblColor'], ['oc', 'lblBg', 'Latar Belakang Label', 'lblBgOn'], ['oc', 'lblBd', 'Batas Label', 'lblBdOn'], ['oc', 'lineCol', 'Warna Garis']],
+    build(g, [a, b], d, c) {
+      if (!b) return;
+      g.seg(a, b, { color: opt(d, 'lineCol'), width: 1, dash: [] }); g.circle(a, 3, { fill: opt(d, 'lineCol') });
+      const r = textBox(g, d, b.x, b.y, { align: 'center', valign: 'bottom', lines: [c.fmt(a.p)], color: opt(d, 'lblColor'), font: labelFont(d), bg: opt(d, 'lblBgOn') && opt(d, 'lblBg'), border: opt(d, 'lblBdOn') && opt(d, 'lblBd'), hit: true });
+      if (d.text) textBox(g, d, b.x, (d.textStyle?.valign === 'middle' ? r.y1 + 4 : r.y0 - 4), { align: 'center', valign: d.textStyle?.valign === 'middle' ? 'top' : 'bottom' });
+    },
+  },
+  pin: {
+    name: 'Pin', cat: 'teks', n: 1, icon: 'M12 21C7 15 5 12 5 9a7 7 0 0 1 14 0c0 3-2 6-7 12Z M12 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', ownText: true, editTab: 'teks', tabs: ['corak', 'teks', 'koordinat', 'visibilitas'],
+    ui: [['color', 'Label']],
+    build(g, [a], d, c) {
+      const R = 9, cy = a.y - 22;
+      g.area([a, { x: a.x - R * 0.8, y: cy + R * 0.6 }, ...ellPts({ x: a.x, y: cy }, R, R, Math.PI * 0.8, Math.PI * 2.2, 20), { x: a.x + R * 0.8, y: cy + R * 0.6 }], d.style.color, { hitFill: true });
+      g.circle({ x: a.x, y: cy }, 3.5, { fill: '#ffffff', stroke: false });
+      if (d.text && (c.selected || opt(d, 'alwaysText'))) textBox(g, d, a.x, cy - R - 6, { align: 'center', valign: 'bottom', bg: '#ffffff', border: '#d1d4dc' });
+    },
+  },
+  table: {
+    name: 'Tabel', cat: 'teks', n: 2, icon: 'M3 4H21V20H3Z M3 9H21 M3 14H21 M9 4V20 M15 4V20', tabs: ['corak', 'visibilitas'], ownText: true,
+    defOpt: { tblBg: '#ffffff', tblBd: '#d1d4dc', tblText: '#131722', fontSize: 14, tblAlign: 'left', rows: 2, cols: 3, cells: '' },
+    ui: [['oc', 'tblBg', 'Latar'], ['oc', 'tblBd', 'Batas'], ['textRow', 'Teks', 'tblText'], ['selO', 'tblAlign', 'Perataan teks', [['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']]],
+      ['numO', 'rows', 'Baris'], ['numO', 'cols', 'Kolom'], ['areaO', 'cells', 'Isi sel (kolom dipisah |, baris per baris)']],
+    build(g, [a, b], d) {
+      if (!b) return;
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+      const R = Math.max(1, Math.min(30, Math.round(opt(d, 'rows')))), C = Math.max(1, Math.min(12, Math.round(opt(d, 'cols'))));
+      const rect = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+      g.area(rect, opt(d, 'tblBg'), { hitFill: true });
+      const bd = { color: opt(d, 'tblBd'), width: 1, dash: [] };
+      g.poly([...rect, rect[0]], bd);
+      for (let r = 1; r < R; r++) g.seg({ x: x0, y: y0 + (y1 - y0) * r / R }, { x: x1, y: y0 + (y1 - y0) * r / R }, bd);
+      for (let k = 1; k < C; k++) g.seg({ x: x0 + (x1 - x0) * k / C, y: y0 }, { x: x0 + (x1 - x0) * k / C, y: y1 }, bd);
+      const rows = String(opt(d, 'cells') || '').split('\n'), al = opt(d, 'tblAlign'), cw = (x1 - x0) / C, rh = (y1 - y0) / R;
+      for (let r = 0; r < R; r++) {
+        const cells = (rows[r] || '').split('|');
+        for (let k = 0; k < C; k++) {
+          const t = (cells[k] || '').trim(); if (!t) continue;
+          const cx = x0 + cw * k + (al === 'left' ? 6 : al === 'center' ? cw / 2 : cw - 6);
+          g.text(cx, y0 + rh * (r + 0.5), t, { align: al, color: opt(d, 'tblText'), font: `${opt(d, 'fontSize')}px system-ui`, dash: [] });
+        }
+      }
+    },
+  },
+  labelbubble: {
+    name: 'Label', cat: 'teks', n: 2, icon: 'M4 4H20V15H10L6 20V15H4Z', ownText: true, editTab: 'teks', tabs: ['teks', 'koordinat', 'visibilitas'], teksUi: UI_TXTBOX,
+    defStyle: { color: '#ffffff', width: 1, dash: [] }, defOpt: { bgOn: true, bg: '#00bcd4', bdOn: true, bd: '#00897b' },
+    build(g, [a, b], d) {
+      if (!b) return;
+      const r = textBox(g, d, b.x, b.y, { align: 'center', valign: 'middle', bg: opt(d, 'bgOn') && opt(d, 'bg'), border: opt(d, 'bdOn') && opt(d, 'bd'), pad: 10, hit: true, measure: true });
+      const cx = Math.max(r.x0 + 8, Math.min(r.x1 - 8, (r.x0 + r.x1) / 2)), edgeY = a.y > r.y1 ? r.y1 : r.y0, w = Math.min(10, (r.x1 - r.x0) / 4);
+      if (a.y > r.y1 || a.y < r.y0) g.area([{ x: cx - w, y: edgeY }, a, { x: cx + w, y: edgeY }], opt(d, 'bgOn') ? opt(d, 'bg') : 'rgba(0,0,0,0)', { stroke: !!opt(d, 'bdOn'), color: opt(d, 'bd'), width: 1, dash: [] });
+      textBox(g, d, b.x, b.y, { align: 'center', valign: 'middle', pad: 10 });
+    },
+  },
+  note: {
+    name: 'Komentar', cat: 'teks', n: 1, icon: 'M4 4H20V16H9L4 20Z', ownText: true, editTab: 'teks', tabs: ['teks', 'koordinat', 'visibilitas'],
+    defStyle: { color: '#ffffff', width: 1, dash: [] }, defOpt: { bg: '#2962ff', bd: '#2962ff', fontSize: 16 },
+    teksUi: [['oc', 'bg', 'Latar'], ['oc', 'bd', 'Batas']], teksNoBI: true,
+    build(g, [a], d) {
+      const r = textBox(g, d, a.x, a.y - 4, { align: 'left', valign: 'bottom', bg: opt(d, 'bg'), border: opt(d, 'bd'), pad: 10, hit: true, dx: 0 });
+      g.area([a, { x: a.x, y: r.y1 }, { x: a.x + 12, y: r.y1 }], opt(d, 'bg'), { stroke: false });
+      textBox(g, d, a.x, a.y - 4, { align: 'left', valign: 'bottom', pad: 10 });
+    },
+  },
+  pricelabel: {
+    name: 'Label Harga', cat: 'teks', n: 1, icon: 'M3 8H15L21 12L15 16H3Z', ownText: true, tabs: ['corak', 'koordinat', 'visibilitas'],
+    defOpt: { lblColor: '#ffffff', bg: '#2962ff', bd: '#2962ff', fontSize: 14 },
+    ui: [['textRow', 'Teks', 'lblColor'], ['oc', 'bg', 'Latar'], ['oc', 'bd', 'Batas']],
+    build(g, [a], d, c) {
+      const r = textBox(g, d, a.x + 8, a.y - 10, { align: 'left', valign: 'bottom', lines: [c.fmt(a.p)], color: opt(d, 'lblColor'), font: `${opt(d, 'fontSize')}px system-ui`, bg: opt(d, 'bg'), border: opt(d, 'bd'), pad: 8, hit: true });
+      g.area([a, { x: r.x0, y: r.y1 - 10 }, { x: r.x0 + 12, y: r.y1 }], opt(d, 'bg'), { stroke: false });
+    },
+  },
+  signpost: {
+    name: 'Signpost', cat: 'teks', n: 1, icon: 'M12 21V9 M12 6m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0', ownText: true, editTab: 'teks', tabs: ['corak', 'teks', 'koordinat', 'visibilitas'],
+    defOpt: { emojiOn: true, emoji: '🙂', pinCol: '#2962ff' }, ui: [['emojiPin']],
+    build(g, [a], d) {
+      const top = a.y - 46, R = 13;
+      g.seg(a, { x: a.x, y: top + R }, { color: opt(d, 'pinCol'), width: 1, dash: [3, 3] });
+      g.circle({ x: a.x, y: top }, R, { fill: opt(d, 'pinCol'), color: opt(d, 'pinCol'), hitFill: true });
+      if (opt(d, 'emojiOn')) g.text(a.x, top + 1, opt(d, 'emoji'), { align: 'center', font: '15px system-ui', dash: [] });
+      if (d.text) textBox(g, d, a.x, top - R - 4, { align: 'center', valign: 'bottom', bg: '#ffffff', border: '#d1d4dc' });
+    },
+  },
+  flag: {
+    name: 'Tanda Bendera', cat: 'teks', n: 1, icon: 'M5 21V3 M5 4H18L15 8L18 12H5', tabs: ['corak', 'koordinat', 'visibilitas'], ui: [['color', 'Bendera']],
+    build(g, [a], d) {
+      g.seg(a, { x: a.x, y: a.y - 30 }, { width: 2, dash: [] });
+      g.area([{ x: a.x, y: a.y - 30 }, { x: a.x + 22, y: a.y - 30 }, { x: a.x + 16, y: a.y - 24 }, { x: a.x + 22, y: a.y - 18 }, { x: a.x, y: a.y - 18 }], d.style.color);
+    },
+  },
+  image: {
+    name: 'Gambar', cat: 'teks', n: 2, icon: 'M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16 M16 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0', editTab: 'corak', tabs: ['corak'],
+    defOpt: { img: '', imgAlpha: 1 }, ui: [['imgPick'], ['rangeO', 'imgAlpha', 'Transparansi']],
+    build(g, [a, b], d) {
+      if (!b) return;
+      const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+      if (opt(d, 'img')) g.img(x0, y0, w, h, opt(d, 'img'), { alpha: opt(d, 'imgAlpha') });
+      else { const r = [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + h }, { x: x0, y: y0 + h }]; g.area(r, 'rgba(120,123,134,.12)', { hitFill: true }).poly([...r, r[0]], { dash: [4, 4], width: 1 }); g.text(x0 + w / 2, y0 + h / 2, 'Pilih gambar', { align: 'center', font: '12px system-ui', dash: [] }); }
+    },
+  },
+  post: {
+    name: 'Post', cat: 'teks', n: 1, icon: 'M5 4L19 20 M19 4L5 20', editTab: 'corak', tabs: ['corak'], defOpt: { link: '' }, ui: [['linkIn', 'Masukkan tautan ke postingan X']],
+    build: (g, [a], d) => linkCard(g, a, d, '𝕏', 'Post'),
+  },
+  idea: {
+    name: 'Ide', cat: 'teks', n: 1, icon: 'M9 18H15 M10 21H14 M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3Z', editTab: 'corak', tabs: ['corak'], defOpt: { link: '' }, ui: [['linkIn', 'Masukkan tautan ke dalam ide']],
+    build: (g, [a], d) => linkCard(g, a, d, '💡', 'Ide'),
   },
 };
 
@@ -1270,7 +1395,7 @@ function ctrlThrough(a, b, m) { return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.
 
 // ---------- Alat garis generik (Garis Tren, Sinar, Garis Info, Perpanjangan, Panah) ----------
 export const opt = (d, k) => d.opt?.[k] ?? TOOLS[d.tool].defOpt?.[k] ?? OPT_DEF[k];
-const OPT_DEF = { labelBgOn: true, labelBg: '#ffffff', borderCol: '#2962ff', textColor: '#ffffff', labelColor: '#ffffff', labelBold: false, labelItalic: false, waveOn: true, degree: 'Menengah', trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
+const OPT_DEF = { bgOn: false, bg: '#bbd9fb', bdOn: false, bd: '#9598a1', wrap: false, alwaysText: false, labelBgOn: true, labelBg: '#ffffff', borderCol: '#2962ff', textColor: '#ffffff', labelColor: '#ffffff', labelBold: false, labelItalic: false, waveOn: true, degree: 'Menengah', trendOn: true, trendColor: '#787b86', trendDash: [4, 4], showPrices: true, showLevels: true, levelFmt: 'value', labelH: 'left', labelV: 'middle', fontSize: 12, reverse: false, ccw: false, gridOn: true, gridColor: '#787b86', labelLeft: true, labelRight: true, labelTop: true, labelBottom: true, labelOn: true, fullCircle: false, rangeOn: false, rangeBold: false, rangeItalic: false, timeLabel: false, extendLines: false, medianColor: '#f23645', oneColor: false, fillAlpha: 0.2, extend: 'none', leftEnd: 'normal', rightEnd: 'normal', middle: false, priceLabels: false, stats: 'hidden', statsPos: 'right', alwaysStats: false };
 function lineTool(g, P, d, c) {
   const [a, b] = P;
   if (!b) return;

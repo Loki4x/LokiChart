@@ -198,7 +198,11 @@ export class Chart {
     const lo = Math.floor(i), f = i - lo;
     return c[lo].t + f * (c[lo + 1].t - c[lo].t);
   }
-  toPx(pt) { const i = this.tToI(pt.t); return { x: this.ix(i), y: this.py(pt.p), i, p: pt.p, t: pt.t }; }
+  toPx(pt) {
+    // titik terjangkar di layar (Teks Terjangkar): fraksi lebar/tinggi area chart
+    if (pt.fx != null) { const x = pt.fx * this.plot.w, y = pt.fy * this.plot.h; return { x, y, i: this.xi(x), p: this.yp(y), t: this.iToT(Math.round(this.xi(x))) }; }
+    const i = this.tToI(pt.t); return { x: this.ix(i), y: this.py(pt.p), i, p: pt.p, t: pt.t };
+  }
 
   get prec() { const v = this.cs?.precision; return v === '' || v == null ? this.digits : +v; }
   fmt(p) {
@@ -294,7 +298,7 @@ export class Chart {
   cloneDrawing(d) {
     this.snapshot();
     const n = clone(d); n.id = uid();
-    n.points.forEach(p => { p.t += this.tfMs * 5; });
+    n.points.forEach(p => { if (p.fx != null) { p.fx += 0.03; p.fy += 0.03; } else p.t += this.tfMs * 5; });
     this.drawings.push(n); this.selected = n; this.commit(); this.emit('select', n);
   }
   setTool(id) {
@@ -323,7 +327,7 @@ export class Chart {
     api.selected = this.selected === d || this.pending === d;
     try { tool.build(g, P, d, api); } catch (e) { console.warn(e); }
     // teks tambahan (tab "Teks" di pengaturan gambar)
-    if (d.text && !tool.needsText && P.length) {
+    if (d.text && !tool.needsText && !tool.ownText && P.length) {
       const ts = d.textStyle || {};
       const font = `${ts.italic ? 'italic ' : ''}${ts.bold ? 'bold ' : ''}${ts.size || 13}px system-ui`;
       let x, y, align = ts.halign || 'center';
@@ -475,6 +479,7 @@ export class Chart {
     if (!tool.temp) { this.selected = d; this.emit('select', d); }
     this.commit();
     if (!this.stay) { this.setTool(null); this.emit('tool', null); }
+    if (tool.editTab) setTimeout(() => this.emit('editnew', d));
   }
   boundsOf(d) {
     const P = d.points.map(p => this.toPx(p));
@@ -603,7 +608,7 @@ export class Chart {
       if (!this.lockAll && !d.locked) {
         this.snapshot();
         const start = { i: this.xi(x), p: this.yp(y) };
-        this.drag = { type: 'move', d, start, orig: clone(d.points), moved: false };
+        this.drag = { type: 'move', d, start, orig: clone(d.points), moved: false, sx: x, sy: y };
       }
       this.invalidate();
       return;
@@ -682,7 +687,7 @@ export class Chart {
       } else if (dr.type === 'move') {
         const di = Math.round(this.xi(x) - dr.start.i), dp = this.yp(y) - dr.start.p;
         dr.moved = true;
-        dr.d.points = dr.orig.map(p => ({ t: this.iToT(Math.round(this.tToI(p.t)) + di), p: p.p + dp }));
+        dr.d.points = dr.orig.map(p => p.fx != null ? { fx: p.fx + (x - dr.sx) / this.plot.w, fy: p.fy + (y - dr.sy) / this.plot.h } : { t: this.iToT(Math.round(this.tToI(p.t)) + di), p: p.p + dp });
         this.emit('select', dr.d);
       } else if (dr.type === 'zoomrect') { dr.x = x; dr.y = y; }
     }
@@ -977,6 +982,7 @@ export class Chart {
     if (this.selected && !this.hidden) {
       const pts = this.selected.points;
       for (const p of pts) {
+        if (p.fx != null) continue;
         const P = this.toPx(p);
         this._axisLabel(P.y, this.fmt(p.p), '#2962ff', '#fff');
         if (pts.length <= 2) this._timeLabel(P.x, this._ft(p.t), '#2962ff');
