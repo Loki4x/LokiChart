@@ -1,6 +1,6 @@
 # LokiChart
 
-Aplikasi charting untuk analisa pasar — **aplikasi Android (APK)** dan versi web — dengan data candle dari **OANDA** dan **Binance**, plus 76 alat gambar dan 16 indikator.
+Aplikasi charting untuk analisa pasar — **aplikasi Android (APK)** dan versi web — dengan data candle dari **OANDA**, **Binance**, dan akun **MetaTrader 4/5** broker mana pun (Pepperstone, Exness, GBE brokers, …) lewat MetaApi, plus 76 alat gambar dan 16 indikator.
 
 ## Aplikasi Android (APK)
 
@@ -109,6 +109,7 @@ Jika kredensial belum diisi, aplikasi memakai **data demo sintetis** (badge oran
 - **Popup bisa dipindah:** semua dialog dan panel (pengaturan gambar/indikator/chart, Gambar, Interval, Layout, Pohon objek, Peringatan, Paper trading, Pusat analisis, Indikator, Cari, Akun broker) bisa digeser dengan menyeret judulnya; dialog pengaturan tidak menggelapkan chart
 - **Ikon Visual:** 137 ikon Font Awesome (Gestur & Smiley, Simbol & Bendera, Alam, Mata Uang, Objek, Tanda Panah), bisa diwarnai dan diubah ukurannya. Ketuk area kosong (di luar panel) untuk menutup panel Gambar/Layout/Interval dan panel pemilih
 - **Animasi halus:** panel meluncur + ubin alat bertahap, dialog membesar halus, pemilih Visual meluncur dengan latar redup, toolbar gambar "pop", pergantian halaman + garis bawah tab biru, kedip harga (sumbu chart & daftar pantau), candle berjalan bergerak mulus, umpan balik tombol, toast naik dari bawah, inersia saat menggeser chart. Otomatis mati bila HP disetel "kurangi animasi". Label harga di sumbu kanan dibuat lebih rapat
+- **Broker MetaTrader (MetaApi):** di Akun Broker tempel token API metaapi.cloud → *Muat akun MetaTrader* → tiap akun MT4/MT5 (Pepperstone, Exness, GBE brokers, OANDA MT5, Vantage, …) menjadi server sendiri dengan nama yang bisa diubah. Nama simbol broker dicari otomatis (XAUUSD, XAUUSDm, US30/DJ30/US30Cash, GER40, USTEC, …); simbol lain bisa ditambahkan dengan mengetik nama persisnya di MT5 pada pencarian. Pakai akun demo dan investor password
 
 **Atribusi:** ikon dari [Font Awesome Free](https://fontawesome.com) oleh Fonticons, Inc., lisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`public/js/faicons.js`). Font Alegreya Sans SC — SIL Open Font License.
 

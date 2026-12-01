@@ -5,6 +5,8 @@ import { parseTf, aggregate } from './timeframes.js';
 import { oanda } from './oanda.js';
 import { demo } from './demo.js';
 import { binance, binanceCustom } from './binance.js';
+import { metaapi } from './metaapi.js';
+export { metaapiAccounts } from './metaapi.js';
 
 export const PROVIDERS = { oanda, binance };
 export { SYMBOLS };
@@ -20,18 +22,26 @@ export function listSymbols() {
   return list;
 }
 
+// akun MetaTrader lewat MetaApi: broker id = 'mt_' + id akun
+export const mtAccounts = cfg => (cfg?.metaapi?.token ? (cfg.metaapi.accounts || []).filter(a => a.on !== false) : []);
+const mtFor = (cfg, b) => b?.startsWith('mt_') ? mtAccounts(cfg).find(a => 'mt_' + a.id === b) : null;
+
 export function brokerStatus(cfg) {
-  return Object.fromEntries(Object.entries(PROVIDERS).map(([k, p]) => [k, p.configured(cfg?.[k]) ? 'live' : 'demo']));
+  const st = Object.fromEntries(Object.entries(PROVIDERS).map(([k, p]) => [k, p.configured(cfg?.[k]) ? 'live' : 'demo']));
+  for (const a of mtAccounts(cfg)) st['mt_' + a.id] = 'live';
+  return st;
 }
 
 export async function getCandles(cfg, brokerName, symbol, tf, count, to) {
-  const sym = findSymbol(symbol) || (brokerName === 'binance' ? binanceCustom(symbol) : null);
+  const mt = mtFor(cfg, brokerName);
+  if (brokerName?.startsWith('mt_') && !mt) throw new Error('Akun MetaTrader tidak ditemukan — periksa Akun Broker');
+  const sym = findSymbol(symbol) || (brokerName === 'binance' ? binanceCustom(symbol) : mt && symbol ? { symbol: String(symbol), desc: String(symbol), custom: true, digits: null } : null);
   if (!sym) throw new Error('Simbol tidak ditemukan');
   const target = parseTf(tf);
   if (!target) throw new Error('Interval tidak dikenal');
-  const broker = PROVIDERS[brokerName];
+  const broker = mt ? metaapi : PROVIDERS[brokerName];
   if (!broker) throw new Error('Broker tidak dikenal');
-  const bcfg = cfg?.[brokerName];
+  const bcfg = mt ? { token: cfg.metaapi.token, account: mt } : cfg?.[brokerName];
   const live = broker.configured(bcfg);
   const provider = live ? broker : demo;
   const supports = provider.supports || (() => true);
@@ -49,7 +59,7 @@ export async function getCandles(cfg, brokerName, symbol, tf, count, to) {
     // pakai interval dasar terbesar yang didukung dan membagi habis interval target
     const bases = (provider.bases || []).filter(b => b < target.sec && target.sec % b === 0);
     const base = Math.max(...bases);
-    if (!isFinite(base)) throw new Error(`Interval ${tf} tidak tersedia di ${{ oanda: 'OANDA', binance: 'Binance' }[brokerName]}`);
+    if (!isFinite(base)) throw new Error(`Interval ${tf} tidak tersedia di ${(mt ? mt.name : { oanda: 'OANDA', binance: 'Binance' }[brokerName])}`);
     const k = target.sec / base;
     const raw = await provider.candles(bcfg, sym, { sec: base, unit: 's', n: base }, Math.min(5000, count * k + k), to);
     candles = aggregate(raw, target).slice(-count);

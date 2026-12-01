@@ -4,7 +4,7 @@ import { initDraggable } from './draggable.js';
 import { SYMBOLS as SYMBOL_LIST } from './data/symbols.js';
 import { FA, FA_CATS } from './faicons.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
-import { ds, isNative, loadCreds, saveCreds } from './datasource.js';
+import { ds, isNative, loadCreds, saveCreds, mtAccounts, metaapiAccounts } from './datasource.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
 import { Overview, drawGauge } from './overview.js';
 import { Explore, MenuPage } from './pages.js';
@@ -19,6 +19,20 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const icon = d => `<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 const BROKERS = { oanda: 'OANDA', binance: 'Binance' };
+// akun MetaTrader (MetaApi) tampil sebagai broker sendiri: 'mt_<id>' → nama akun
+// simbol CFD (forex, logam, indeks, energi) juga ditawarkan untuk setiap akun MetaTrader; nama di broker dicari otomatis
+function addMtSymbols() {
+  SYMBOLS = SYMBOLS.filter(x => !x.broker.startsWith('mt_') || BROKERS[x.broker]);
+  for (const b of Object.keys(BROKERS).filter(k => k.startsWith('mt_'))) {
+    for (const x of SYMBOLS.filter(y => y.broker === 'oanda')) if (!symInfo(x.symbol, b)) SYMBOLS.push({ ...x, broker: b, code: null });
+    for (const cs of state.customSymbols || []) if (cs.broker === b && !symInfo(cs.symbol, b)) SYMBOLS.push(cs);
+  }
+}
+function syncMtBrokers() {
+  for (const k of Object.keys(BROKERS)) if (k.startsWith('mt_')) delete BROKERS[k];
+  for (const a of mtAccounts(loadCreds())) BROKERS['mt_' + a.id] = a.label || a.name;
+}
+syncMtBrokers();
 // interval: lihat data/timeframes.js (label = kode interval, mis. 45m, 4h, 1D, 1M)
 const TF_SHORT = new Proxy({}, { get: (_, k) => String(k) });
 const TFS = () => [...new Set([...state.tfFav, ...ALL_TFS, ...state.customTfs])].map(v => [v, tfName(v)]);
@@ -1435,11 +1449,12 @@ $('#wlAdd').onclick = $('#wlAdd2').onclick = $('#wlSearch').onclick = () => open
 // =====================================================================
 // Pencarian simbol
 // =====================================================================
-const SYM_TABS = [['all', 'Seluruh'], ['forex', 'Forex'], ['commodity', 'Komoditas'], ['crypto', 'Kripto'], ['index', 'Indeks'], ['oanda', 'OANDA'], ['binance', 'Binance']];
+const SYM_BASE = [['all', 'Seluruh'], ['forex', 'Forex'], ['commodity', 'Komoditas'], ['crypto', 'Kripto'], ['index', 'Indeks'], ['oanda', 'OANDA'], ['binance', 'Binance']];
+const symTabs = () => [...SYM_BASE, ...Object.entries(BROKERS).filter(([k]) => k.startsWith('mt_'))];
 let symTab = 'all';
 function openSearch() { $('#searchModal').classList.remove('hidden'); $('#symSearch').value = ''; renderSymList(); setTimeout(() => $('#symSearch').focus(), 50); }
 function renderSymList() {
-  $('#symTabs').innerHTML = SYM_TABS.map(([k, n]) => `<button data-k="${k}" class="${symTab === k ? 'on' : ''}">${n}</button>`).join('');
+  $('#symTabs').innerHTML = symTabs().map(([k, n]) => `<button data-k="${k}" class="${symTab === k ? 'on' : ''}">${n}</button>`).join('');
   const q = $('#symSearch').value.trim().toUpperCase().replace(/[^A-Z0-9 ]/g, '');
   const row = s => {
     const inWl = state.watchlist.some(([a, b]) => a === s.symbol && b === s.broker);
@@ -1459,7 +1474,11 @@ function renderSymList() {
     ? [[base, 'Spot'], [base + '.P', 'Futures (perpetual)']].filter(([n]) => !symInfo(n, 'binance'))
       .map(([n, k]) => `<div class="sym-row add-bn" data-bn="${n}">${symIconHtml(n)}<div><b>${n}</b><small>Tambahkan dari Binance ${k}</small></div><div class="r"><b>Binance</b><small>uji & tambahkan</small></div><span class="add">+</span></div>`).join('')
     : '';
-  $('#symList').innerHTML = (recent.length ? '<div class="sym-sec">Simbol terbaru</div>' + recent.map(row).join('') + '<div class="sym-sec">Semua simbol</div>' : '') + (list.map(row).join('') || (extra ? '' : '<div class="empty">Simbol tidak ditemukan</div>')) + (extra ? '<div class="sym-sec">Cari di Binance</div>' + extra : '');
+  // nama simbol persis seperti di MT5 broker (mis. XAUUSDm, US30Cash, GOLD.r)
+  const raw = $('#symSearch').value.trim();
+  const mtB = Object.keys(BROKERS).filter(k => k.startsWith('mt_') && (symTab === 'all' || symTab === k));
+  const extraMt = /^[A-Za-z0-9._#-]{2,30}$/.test(raw) ? mtB.filter(b => !symInfo(raw, b)).map(b => `<div class="sym-row add-bn" data-mt="${b}" data-n="${esc(raw)}">${symIconHtml(raw.toUpperCase())}<div><b>${esc(raw)}</b><small>Tambahkan dari ${esc(BROKERS[b])} (nama simbol di MT5)</small></div><div class="r"><b>${esc(BROKERS[b])}</b><small>uji & tambahkan</small></div><span class="add">+</span></div>`).join('') : '';
+  $('#symList').innerHTML = (recent.length ? '<div class="sym-sec">Simbol terbaru</div>' + recent.map(row).join('') + '<div class="sym-sec">Semua simbol</div>' : '') + (list.map(row).join('') || (extra || extraMt ? '' : '<div class="empty">Simbol tidak ditemukan</div>')) + (extra ? '<div class="sym-sec">Cari di Binance</div>' + extra : '') + (extraMt ? '<div class="sym-sec">Cari di akun MetaTrader</div>' + extraMt : '');
 }
 $('#symSearch').oninput = renderSymList;
 $('#symTabs').onclick = e => { if (e.target.dataset.k) { symTab = e.target.dataset.k; renderSymList(); } };
@@ -1477,7 +1496,22 @@ async function addBinanceSymbol(name) {
     return true;
   } catch (e) { toast(`${name} tidak ditemukan di Binance (${e.message})`, 5000); return false; }
 }
+async function addMtSymbol(name, b) {
+  toast(`Memeriksa ${name} di ${BROKERS[b]}…`, 3000);
+  try {
+    const d = await ds.candles(b, name, '1h', 2);
+    if (!d.candles.length) throw new Error('tidak ada data');
+    const info = { symbol: name, desc: `${name} · ${BROKERS[b]}`, type: 'mt cfd', icon: 'fx', broker: b, digits: d.digits, code: name };
+    state.customSymbols = [...(state.customSymbols || []).filter(x => !(x.symbol === name && x.broker === b)), info];
+    if (!symInfo(name, b)) SYMBOLS.push(info);
+    if (!state.watchlist.some(([a, x]) => a === name && x === b)) state.watchlist.push([name, b]);
+    save(); toast(`${name} ditambahkan dari ${BROKERS[b]}`);
+    return true;
+  } catch (e) { toast(`${name}: ${e.message}`, 5000); return false; }
+}
 $('#symList').onclick = async e => {
+  const mtr = e.target.closest('[data-mt]');
+  if (mtr) { const n = mtr.dataset.n, b = mtr.dataset.mt; if (await addMtSymbol(n, b)) { $('#searchModal').classList.add('hidden'); setSymbol(n, b); renderWatchlist(); } return; }
   const bn = e.target.closest('[data-bn]');
   if (bn) { if (await addBinanceSymbol(bn.dataset.bn)) { $('#searchModal').classList.add('hidden'); setSymbol(bn.dataset.bn, 'binance'); renderWatchlist(); } return; }
   const r = e.target.closest('.sym-row'); if (!r) return;
@@ -1502,19 +1536,45 @@ function openBroker() {
   const c = loadCreds(), server = ds.mode === 'server';
   const v = { oandaKey: c.oanda?.apiKey || '', oandaEnv: c.oanda?.env || 'practice' };
   for (const k of F) { $('#' + k).value = v[k]; $('#' + k).disabled = server; }
+  $('#mtToken').value = c.metaapi?.token || '';
+  mtDraft = (c.metaapi?.accounts || []).map(a => ({ ...a }));
+  renderMtList();
   $('#setNote').innerHTML = server ? 'Versi web ini memakai server: kredensial diatur di file <code>.env</code> server, bukan di sini.' : 'Kredensial hanya disimpan di perangkat ini dan dikirim langsung ke server broker. Kosongkan untuk memakai data demo.';
-  $('#saveSet').classList.toggle('hidden', server);
   $('#setStatus').textContent = '';
   $('#settingsModal').classList.remove('hidden');
 }
+let mtDraft = [];
+function renderMtList() {
+  $('#mtList').innerHTML = mtDraft.map((a, k) => `<div class="mt-acc"><label class="chk"><input type="checkbox" data-mt-on="${k}" ${a.on !== false ? 'checked' : ''}></label>
+    <div class="mt-info"><input data-mt-name="${k}" value="${esc(a.label || a.name)}" placeholder="Nama tampilan (mis. Pepperstone)"><small>${esc(a.server)} · ${esc(a.login)} · ${esc((a.platform || '').toUpperCase())} · ${esc(a.region)}${a.state && a.state !== 'DEPLOYED' ? ` · <b class="warn">${esc(a.state)}</b>` : ''}</small></div></div>`).join('')
+    || '<p class="note">Belum ada akun. Tempel token lalu tekan "Muat akun MetaTrader".</p>';
+}
+$('#mtList').oninput = e => {
+  const k = e.target.dataset.mtOn ?? e.target.dataset.mtName; if (k == null) return;
+  if (e.target.dataset.mtOn != null) mtDraft[+k].on = e.target.checked; else mtDraft[+k].label = e.target.value.trim();
+};
+$('#mtLoad').onclick = async () => {
+  const token = $('#mtToken').value.trim();
+  if (!token) return toast('Tempel token API MetaApi dulu');
+  $('#mtList').innerHTML = '<p class="note">Memuat akun…</p>';
+  try {
+    const list = await metaapiAccounts(token);
+    const old = Object.fromEntries(mtDraft.map(a => [a.id, a]));
+    mtDraft = list.map(a => ({ ...a, on: old[a.id]?.on ?? true, label: old[a.id]?.label || a.name }));
+    renderMtList();
+    if (!list.length) $('#mtList').innerHTML = '<p class="note">Token benar, tapi belum ada akun MetaTrader. Tambahkan akun di metaapi.cloud dulu.</p>';
+  } catch (e) { $('#mtList').innerHTML = `<p class="note warn">${esc(e.message)}</p>`; }
+};
 $('#closeSet').onclick = () => $('#settingsModal').classList.add('hidden');
 $('#settingsModal').onclick = e => { if (e.target.id === 'settingsModal') $('#settingsModal').classList.add('hidden'); };
 $('#saveSet').onclick = async () => {
   const g = k => $('#' + k).value.trim();
-  saveCreds({ oanda: { apiKey: g('oandaKey'), env: g('oandaEnv') } });
+  const prev = loadCreds(), mtTok = g('mtToken');
+  saveCreds({ ...prev, oanda: ds.mode === 'server' ? prev.oanda : { apiKey: g('oandaKey'), env: g('oandaEnv') }, metaapi: mtTok ? { token: mtTok, accounts: mtDraft } : undefined });
+  syncMtBrokers(); addMtSymbols();
   $('#setStatus').textContent = 'Menguji koneksi…';
   const out = [];
-  for (const b of ['oanda', 'binance']) {
+  for (const b of ['oanda', 'binance', ...Object.keys(BROKERS).filter(k => k.startsWith('mt_'))]) {
     const st = (await ds.status())[b];
     if (b === 'binance') { try { await ds.candles('binance', 'BTCUSDT', '1h', 2); out.push('Binance: ✓ terhubung (data publik, tanpa akun)'); } catch (e) { out.push('Binance: ✗ ' + e.message); } continue; }
     if (st !== 'live') { out.push(`${BROKERS[b]}: demo (belum diisi)`); continue; }
@@ -1547,6 +1607,7 @@ const menuPage = new MenuPage($('#menuBody'), {
   await ds.init();
   try { SYMBOLS = await ds.symbols(); } catch { toast('Gagal memuat daftar simbol'); }
   for (const cs of state.customSymbols || []) if (!symInfo(cs.symbol, cs.broker)) SYMBOLS.push(cs);
+  addMtSymbols();
   try { brokerStatus = await ds.status(); } catch { /* */ }
   state.panes.forEach(p => { if (!symInfo(p.symbol, p.broker)) { p.symbol = 'XAUUSD'; p.broker = 'oanda'; } p.studies ||= defStudies(); p.chartType ||= 'candles'; });
   buildPanes();

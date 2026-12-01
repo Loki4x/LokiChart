@@ -204,6 +204,11 @@
       <h3>OANDA</h3>
       <label>Token API<input id="oandaKey" type="password" autocomplete="off" /></label>
       <label>Akun<select id="oandaEnv"><option value="practice">Practice (demo)</option><option value="live">Live</option></select></label>
+      <h3>MetaTrader (MetaApi)</h3>
+      <p class="note">Hubungkan akun MT4/MT5 broker mana pun — Pepperstone, Exness, GBE brokers, OANDA MT5, Vantage, dll. — lewat metaapi.cloud. Tambahkan akun (pakai akun demo &amp; <b>investor password</b>) di metaapi.cloud, lalu tempel token API MetaApi di sini.</p>
+      <label>Token API MetaApi<input id="mtToken" type="password" autocomplete="off" /></label>
+      <button id="mtLoad" class="ghost" type="button">Muat akun MetaTrader</button>
+      <div id="mtList" class="mt-list"></div>
       <h3>Binance</h3>
       <p class="note">Data kripto Binance bersifat publik — tidak perlu akun atau API key.</p>
       <button id="saveSet" class="primary">Simpan &amp; uji koneksi</button>
