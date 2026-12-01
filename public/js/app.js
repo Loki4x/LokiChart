@@ -5,6 +5,7 @@ import { SYMBOLS as SYMBOL_LIST } from './data/symbols.js';
 import { FA, FA_CATS } from './faicons.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds, mtAccounts, metaapiAccounts } from './datasource.js';
+import { requireLogin, logout, auth, isAdmin, client as sbClient, callFn } from './auth.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
 import { Overview, drawGauge } from './overview.js';
 import { Explore, MenuPage } from './pages.js';
@@ -28,9 +29,10 @@ function addMtSymbols() {
     for (const cs of state.customSymbols || []) if (cs.broker === b && !symInfo(cs.symbol, b)) SYMBOLS.push(cs);
   }
 }
-function syncMtBrokers() {
+function syncMtBrokers(cloudList) {
   for (const k of Object.keys(BROKERS)) if (k.startsWith('mt_')) delete BROKERS[k];
-  for (const a of mtAccounts(loadCreds())) BROKERS['mt_' + a.id] = a.label || a.name;
+  const list = cloudList || (ds.mode === 'cloud' ? [] : mtAccounts(loadCreds()).map(a => ({ id: a.id, name: a.label || a.name })));
+  for (const a of list) BROKERS['mt_' + a.id] = a.name;
 }
 syncMtBrokers();
 // interval: lihat data/timeframes.js (label = kode interval, mis. 45m, 4h, 1D, 1M)
@@ -142,7 +144,7 @@ function showPage(p) {
 const G = { stay: false, hidden: false, lockAll: false, hideStudies: false };
 let panes = [];
 const act = () => panes[state.active] || panes[0];
-const chart = () => act().chart;
+const chart = () => act()?.chart;
 
 class Pane {
   constructor(idx) {
@@ -1533,6 +1535,10 @@ $('#searchModal').onclick = e => { if (e.target.id === 'searchModal') $('#search
 // =====================================================================
 const F = ['oandaKey', 'oandaEnv'];
 function openBroker() {
+  if (ds.mode === 'cloud') return isAdmin() ? openAdmin('broker') : toast('Data broker diatur oleh admin', 2500);
+  openBrokerLocal();
+}
+function openBrokerLocal() {
   const c = loadCreds(), server = ds.mode === 'server';
   const v = { oandaKey: c.oanda?.apiKey || '', oandaEnv: c.oanda?.env || 'practice' };
   for (const k of F) { $('#' + k).value = v[k]; $('#' + k).disabled = server; }
@@ -1585,6 +1591,102 @@ $('#saveSet').onclick = async () => {
 };
 
 // =====================================================================
+// Dashboard admin (khusus admin): API key broker & pengguna
+// =====================================================================
+let adminTab = 'broker', adminCfg = null, adminMt = [];
+async function openAdmin(tab = adminTab) {
+  if (!isAdmin()) return toast('Khusus admin');
+  adminTab = tab;
+  $('#adminModal').classList.remove('hidden');
+  await renderAdmin();
+}
+async function renderAdmin() {
+  const body = $('#adminBody');
+  $('#adminTabs').innerHTML = [['broker', 'Broker & API key'], ['users', 'Pengguna']].map(([k, n]) => `<button data-at="${k}" class="${adminTab === k ? 'on' : ''}">${n}</button>`).join('');
+  body.innerHTML = '<p class="note">Memuat…</p>';
+  if (adminTab === 'broker') {
+    const { data, error } = await sbClient().from('broker_settings').select('value, updated_at').eq('key', 'brokers').maybeSingle();
+    if (error) { body.innerHTML = `<p class="note warn">${esc(error.message)}</p>`; return; }
+    adminCfg = data?.value || {}; adminMt = (adminCfg.metaapi?.accounts || []).map(a => ({ ...a }));
+    body.innerHTML = `
+      <p class="note">API key disimpan di server dan hanya terlihat oleh admin. Pengguna hanya menerima data chart.${data?.updated_at ? ` Terakhir diubah ${esc(new Date(data.updated_at).toLocaleString('id-ID'))}.` : ''}</p>
+      <h3>OANDA</h3>
+      <label>Token API<input id="adOanda" type="password" autocomplete="off" value="${esc(adminCfg.oanda?.apiKey || '')}"></label>
+      <label>Akun<select id="adOandaEnv"><option value="practice">Practice (demo)</option><option value="live" ${adminCfg.oanda?.env === 'live' ? 'selected' : ''}>Live</option></select></label>
+      <h3>MetaTrader (MetaApi)</h3>
+      <label>Token API MetaApi<input id="adMt" type="password" autocomplete="off" value="${esc(adminCfg.metaapi?.token || '')}"></label>
+      <button class="ghost" id="adMtLoad" type="button">Muat akun MetaTrader</button>
+      <div id="adMtList" class="mt-list"></div>
+      <label class="chk"><input type="checkbox" id="adShow"> Tampilkan isi API key</label>
+      <button class="primary" id="adSave" type="button">Simpan &amp; uji koneksi</button>
+      <pre id="adStatus" class="note"></pre>`;
+    renderAdminMt();
+  } else {
+    const { data, error } = await sbClient().from('profiles').select('id,email,role,active,created_at,last_seen').order('created_at', { ascending: false });
+    if (error) { body.innerHTML = `<p class="note warn">${esc(error.message)}</p>`; return; }
+    const fmt = t => t ? new Date(t).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    body.innerHTML = `<p class="note">${data.length} pengguna · ${data.filter(u => u.active).length} aktif</p>
+      <div class="ad-users">${data.map(u => `<div class="ad-user ${u.active ? '' : 'off'}" data-id="${esc(u.id)}">
+        <div class="mt-info"><b>${esc(u.email)}</b>${u.id === auth.user.id ? ' <small>(Anda)</small>' : ''}<small>${u.role === 'admin' ? 'Admin · ' : ''}Daftar ${esc(fmt(u.created_at))} · Terakhir aktif ${esc(fmt(u.last_seen))}</small></div>
+        ${u.id === auth.user.id ? '' : `<button class="ghost" data-ua="active">${u.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="ghost" data-ua="role">${u.role === 'admin' ? 'Cabut admin' : 'Jadikan admin'}</button>`}
+      </div>`).join('')}</div>`;
+    body._users = data;
+  }
+}
+function renderAdminMt() {
+  $('#adMtList').innerHTML = adminMt.map((a, k) => `<div class="mt-acc"><label class="chk"><input type="checkbox" data-am-on="${k}" ${a.on !== false ? 'checked' : ''}></label>
+    <div class="mt-info"><input data-am-name="${k}" value="${esc(a.label || a.name)}" placeholder="Nama tampilan (mis. Pepperstone)"><small>${esc(a.server)} · ${esc(a.login)} · ${esc((a.platform || '').toUpperCase())} · ${esc(a.region)}</small></div></div>`).join('');
+}
+$('#adminTabs').onclick = e => { const t = e.target.closest('[data-at]')?.dataset.at; if (t) { adminTab = t; renderAdmin(); } };
+$('#closeAdmin').onclick = () => $('#adminModal').classList.add('hidden');
+$('#adminBody').addEventListener('input', e => {
+  const k = e.target.dataset.amOn ?? e.target.dataset.amName;
+  if (k != null) { if (e.target.dataset.amOn != null) adminMt[+k].on = e.target.checked; else adminMt[+k].label = e.target.value.trim(); }
+  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt']) $('#' + id).type = e.target.checked ? 'text' : 'password';
+});
+$('#adminBody').addEventListener('click', async e => {
+  const id = e.target.id;
+  if (id === 'adMtLoad') {
+    const token = $('#adMt').value.trim(); if (!token) return toast('Isi token MetaApi dulu');
+    $('#adMtList').innerHTML = '<p class="note">Memuat akun…</p>';
+    try {
+      const { accounts } = await callFn({ action: 'mt-accounts', token });
+      const old = Object.fromEntries(adminMt.map(a => [a.id, a]));
+      adminMt = accounts.map(a => ({ ...a, on: old[a.id]?.on ?? true, label: old[a.id]?.label || a.name }));
+      renderAdminMt();
+      if (!accounts.length) $('#adMtList').innerHTML = '<p class="note">Belum ada akun di MetaApi.</p>';
+    } catch (err) { $('#adMtList').innerHTML = `<p class="note warn">${esc(err.message)}</p>`; }
+  }
+  if (id === 'adSave') {
+    const oTok = $('#adOanda').value.trim(), mTok = $('#adMt').value.trim();
+    const value = { oanda: oTok ? { apiKey: oTok, env: $('#adOandaEnv').value } : undefined, metaapi: mTok ? { token: mTok, accounts: adminMt } : undefined };
+    const st = $('#adStatus'); st.textContent = 'Menyimpan…';
+    const { error } = await sbClient().from('broker_settings').upsert({ key: 'brokers', value: JSON.parse(JSON.stringify(value)), updated_at: new Date().toISOString(), updated_by: auth.user.id });
+    if (error) { st.textContent = 'Gagal menyimpan: ' + error.message; return; }
+    st.textContent = 'Tersimpan. Menguji koneksi (server memakai pengaturan baru dalam ±30 detik)…';
+    await new Promise(r => setTimeout(r, 1500));
+    const info = await ds.cloudInfo(true).catch(() => null);
+    if (info) { syncMtBrokers(info.mt); addMtSymbols(); }
+    const out = [];
+    for (const b of ['oanda', ...Object.keys(BROKERS).filter(k => k.startsWith('mt_'))]) {
+      if (info?.brokers?.[b] !== 'live') { out.push(`${BROKERS[b]}: belum diisi`); continue; }
+      try { await ds.candles(b, b === 'oanda' ? 'EURUSD' : 'EURUSD', '1h', 2); out.push(`${BROKERS[b]}: ✓ terhubung`); } catch (err) { out.push(`${BROKERS[b]}: ✗ ${err.message}`); }
+    }
+    st.textContent = out.join('\n');
+    panes.forEach(p => p.load()); refreshQuotes(); menuPage.render();
+  }
+  const ua = e.target.closest('[data-ua]');
+  if (ua) {
+    const row = ua.closest('[data-id]'), u = $('#adminBody')._users.find(x => x.id === row.dataset.id);
+    const patch = ua.dataset.ua === 'active' ? { active: !u.active } : { role: u.role === 'admin' ? 'user' : 'admin' };
+    if (!confirm(`${ua.textContent} ${u.email}?`)) return;
+    const { error } = await sbClient().from('profiles').update(patch).eq('id', u.id);
+    if (error) return toast('Gagal: ' + error.message, 4000);
+    renderAdmin();
+  }
+});
+
+// =====================================================================
 // Halaman Jelajahi & Menu
 // =====================================================================
 const explore = new Explore($('#exploreBody'), {
@@ -1594,7 +1696,8 @@ const explore = new Explore($('#exploreBody'), {
 $('#exBroker').onchange = e => explore.show(e.target.value);
 let brokerStatus = {};
 const menuPage = new MenuPage($('#menuBody'), {
-  state, save, toast, setTheme, applyRail, openChartSettings, openBroker,
+  state, save, toast, setTheme, applyRail, openChartSettings, openBroker, openAdmin, logout,
+  account: () => auth.user ? { email: auth.user.email, admin: isAdmin(), cloud: ds.mode === 'cloud' } : null,
   askNotify: async () => { await askNotifyPermission(); toast('Izin notifikasi diminta'); },
   status: () => Object.entries(brokerStatus).map(([k, v]) => `${BROKERS[k]}: ${v === 'live' ? 'LIVE' : 'demo'}`).join(' · ') || '›',
 });
@@ -1604,7 +1707,9 @@ const menuPage = new MenuPage($('#menuBody'), {
 // =====================================================================
 (async function init() {
   document.body.classList.toggle('dark', state.theme === 'dark');
+  await requireLogin(); // wajib login sebelum memakai aplikasi
   await ds.init();
+  if (ds.mode === 'cloud') { try { syncMtBrokers((await ds.cloudInfo()).mt); } catch { /* */ } }
   try { SYMBOLS = await ds.symbols(); } catch { toast('Gagal memuat daftar simbol'); }
   for (const cs of state.customSymbols || []) if (!symInfo(cs.symbol, cs.broker)) SYMBOLS.push(cs);
   addMtSymbols();

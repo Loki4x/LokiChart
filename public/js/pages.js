@@ -112,9 +112,12 @@ export class MenuPage {
     const st = this.api.state;
     const item = (id, name, sub, right = '›') => `<div class="menu-item" data-m="${id}"><div class="nm">${name}${sub ? `<small>${sub}</small>` : ''}</div><span class="val">${right}</span></div>`;
     const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
+    const acc = this.api.account?.();
     this.el.innerHTML = `
       <div class="menu-list">
-        ${item('broker', 'Akun broker', 'Token OANDA (Binance tanpa akun)', this.api.status())}
+        ${acc ? item('account', 'Akun saya', acc.email, acc.admin ? 'Admin' : '') : ''}
+        ${acc?.admin ? item('admin', 'Dashboard admin', 'API key broker & pengguna', '›') : ''}
+        ${acc?.cloud ? '' : item('broker', 'Akun broker', 'Token OANDA (Binance tanpa akun)', this.api.status())}
       </div>
       <div class="menu-list">
         ${item('theme', 'Tema', '', st.theme === 'dark' ? 'Gelap' : 'Terang')}
@@ -132,6 +135,8 @@ export class MenuPage {
     this.el.onclick = e => {
       const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
       if (m === 'broker') this.api.openBroker();
+      if (m === 'admin') this.api.openAdmin();
+      if (m === 'account') { if (acc && confirm(`Masuk sebagai ${acc.email}.\n\nKeluar dari akun?`)) this.api.logout(); }
       if (m === 'theme') { this.api.setTheme(st.theme === 'dark' ? 'light' : 'dark'); this.render(); }
       if (m === 'awake') this.setKeepAwake(!st.keepAwake);
       if (m === 'rail') { st.rail = !st.rail; this.api.save(); this.api.applyRail(); this.render(); }

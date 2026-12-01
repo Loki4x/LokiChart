@@ -48,6 +48,27 @@ npx cap add android
 npm run android:build
 ```
 
+
+## Akun & Admin (Supabase)
+
+Aplikasi wajib login (email & password) bila Supabase sudah dikonfigurasi. API key broker disimpan di server dan hanya bisa dilihat/diubah admin; pengguna hanya menerima data chart lewat fungsi server `candles`.
+
+**Langkah menyiapkan (sekali saja):**
+1. Buat proyek gratis di [supabase.com](https://supabase.com). Catat **Project URL**, **anon public key** (Project Settings → API), **Project ref** (bagian URL, mis. `abcd1234`), dan **Database password** saat membuat proyek.
+2. Buat **access token** di Supabase: Account → Access Tokens.
+3. Di GitHub repo → Settings → Secrets and variables → Actions:
+   - **Variables:** `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_PROJECT_REF`
+   - **Secrets:** `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`
+4. Jalankan workflow **Deploy Supabase** (Actions → Deploy Supabase → Run workflow). Ini membuat tabel `profiles` & `broker_settings` beserta aturan keamanannya, dan men-deploy fungsi `candles`.
+5. Jalankan ulang workflow APK (atau push perubahan) agar APK berisi konfigurasi Supabase, lalu install.
+6. Daftar di aplikasi dengan email Anda, lalu di Supabase → SQL Editor jalankan:
+   `update public.profiles set role = 'admin' where email = 'EMAIL_ANDA';`
+   Masuk ulang: menu **Dashboard admin** muncul (Broker & API key, Pengguna).
+
+Supabase → Authentication → Providers → Email: aktifkan/nonaktifkan "Confirm email" sesuai kebutuhan (bila aktif, pengguna harus membuka tautan di email sebelum bisa masuk). Paket gratis Supabase dijeda bila proyek tidak dipakai 7 hari; buka dashboard Supabase untuk mengaktifkannya lagi.
+
+Selama `SUPABASE_URL` kosong, aplikasi tetap berjalan tanpa login seperti sebelumnya.
+
 ## Versi web (dengan server)
 
 Butuh Node.js 22+.
@@ -144,6 +165,8 @@ Pintasan: `Alt+T` garis tren, `Alt+H` garis horizontal, `Alt+F` Fib retracement,
 
 ```
 server/server.js         HTTP server + API untuk versi web
+public/js/auth.js        login wajib (Supabase Auth) & peran admin
+supabase/                migrasi database & fungsi server candles
 public/js/data/          koneksi broker (oanda.js, binance.js, demo.js) & daftar simbol — dipakai server dan aplikasi Android
 public/js/datasource.js  pilih sumber data: server (web) atau langsung (Android)
 capacitor.config.json    konfigurasi aplikasi Android (Capacitor)
@@ -156,3 +179,5 @@ public/js/indicators.js  indikator teknikal
 public/js/overview.js    panel ikhtisar simbol
 public/js/native.js      notifikasi, bunyi, bagikan (Android/web)
 ```
+
+Pustaka [supabase-js](https://github.com/supabase/supabase-js) (MIT) disertakan di `public/vendor/supabase.js`.

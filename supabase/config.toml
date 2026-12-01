@@ -1,0 +1,5 @@
+# Konfigurasi minimal Supabase CLI untuk LokiChart (dipakai GitHub Actions: migrasi database & fungsi "candles").
+project_id = "lokichart"
+
+[functions.candles]
+verify_jwt = true

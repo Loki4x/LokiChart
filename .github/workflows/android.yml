@@ -74,6 +74,10 @@ jobs:
       - name: Buat proyek Android (Capacitor)
         run: |
           echo "export const VERSION = '${{ steps.ver.outputs.name }}';" > public/js/version.js
+          # konfigurasi Supabase dari Repository variables (URL & anon key aman untuk aplikasi klien)
+          if [ -n "${{ vars.SUPABASE_URL }}" ]; then
+            printf "export const SUPABASE_URL = '%s';\nexport const SUPABASE_ANON_KEY = '%s';\n" "${{ vars.SUPABASE_URL }}" "${{ vars.SUPABASE_ANON_KEY }}" > public/js/config.js
+          fi
           npx cap add android
           npx capacitor-assets generate --android
           npx cap sync android

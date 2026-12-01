@@ -3,3 +3,5 @@ node_modules
 android/
 *.keystore
 *.jks
+supabase/functions/candles/_shared/
+supabase/.temp/

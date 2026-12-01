@@ -1,0 +1,33 @@
+# Deploy database (migrasi) dan fungsi server "candles" ke Supabase.
+# Perlu: Secrets SUPABASE_ACCESS_TOKEN & SUPABASE_DB_PASSWORD, dan Variable SUPABASE_PROJECT_REF.
+name: Deploy Supabase
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'public/js/data/**', '.github/workflows/supabase.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Salin modul data ke fungsi
+        run: |
+          mkdir -p supabase/functions/candles/_shared/data
+          cp public/js/data/*.js supabase/functions/candles/_shared/data/
+      - name: Hubungkan proyek
+        run: supabase link --project-ref "$PROJECT_REF" -p "$SUPABASE_DB_PASSWORD"
+      - name: Migrasi database
+        run: supabase db push -p "$SUPABASE_DB_PASSWORD"
+      - name: Deploy fungsi candles
+        run: supabase functions deploy candles --project-ref "$PROJECT_REF"
