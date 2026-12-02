@@ -75,8 +75,12 @@ jobs:
         run: |
           echo "export const VERSION = '${{ steps.ver.outputs.name }}';" > public/js/version.js
           # konfigurasi Supabase dari Repository variables (URL & anon key aman untuk aplikasi klien)
-          if [ -n "${{ vars.SUPABASE_URL }}" ]; then
-            printf "export const SUPABASE_URL = '%s';\nexport const SUPABASE_ANON_KEY = '%s';\n" "${{ vars.SUPABASE_URL }}" "${{ vars.SUPABASE_ANON_KEY }}" > public/js/config.js
+          SB_URL="${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}"; SB_KEY="${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}"
+          if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+            printf "export const SUPABASE_URL = '%s';\nexport const SUPABASE_ANON_KEY = '%s';\n" "$SB_URL" "$SB_KEY" > public/js/config.js
+            echo "Supabase dikonfigurasi: $SB_URL"
+          else
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY belum diisi — APK berjalan tanpa login"
           fi
           npx cap add android
           npx capacitor-assets generate --android
