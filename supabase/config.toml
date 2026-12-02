@@ -2,4 +2,5 @@
 project_id = "lokichart"
 
 [functions.candles]
-verify_jwt = true
+# login diperiksa di dalam fungsi (auth.getUser), cocok untuk publishable/secret key baru
+verify_jwt = false

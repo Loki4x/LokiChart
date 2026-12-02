@@ -5,7 +5,6 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { getCandles, brokerStatus, mtAccounts, metaapiAccounts } from './_shared/data/index.js';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
-const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const admin = createClient(URL_, SERVICE, { auth: { persistSession: false } });
 
@@ -29,9 +28,9 @@ const candleCache = new Map<string, { at: number; data: unknown }>();
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
-    const auth = req.headers.get('Authorization') || '';
-    const userClient = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
-    const { data: { user } } = await userClient.auth.getUser();
+    // verifikasi token login pengguna di sini (kompatibel dengan API key & JWT signing key baru Supabase)
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const { data: { user } } = token ? await admin.auth.getUser(token) : { data: { user: null } };
     if (!user) return json({ error: 'Silakan login' }, 401);
     const { data: prof } = await admin.from('profiles').select('active, role').eq('id', user.id).maybeSingle();
     if (!prof?.active) return json({ error: 'Akun Anda dinonaktifkan' }, 403);
