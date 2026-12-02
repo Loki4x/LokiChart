@@ -358,7 +358,7 @@ export function unregisterScript(id) { delete INDICATORS['pine_' + id]; }
 export function indicatorLabel(inst) {
   const def = INDICATORS[inst.type];
   if (!def) return 'Skrip dihapus';
-  const vals = def.params.filter(p => p.type === 'number').map(p => inst.params[p.key]);
+  const vals = def.params.filter(p => p.type === 'number').map(p => inst.params[p.key]).slice(0, def.script ? 4 : 99);
   return `${def.short}${vals.length ? ' ' + vals.join(', ') : ''}`;
 }
 

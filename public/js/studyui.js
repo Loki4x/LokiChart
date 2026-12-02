@@ -80,9 +80,10 @@ export function initStudyUI(ctx) {
     const s = dstudy(), def = INDICATORS[s.type];
     const inputs = def.params.filter(p => p.type !== 'color'), colors = def.params.filter(p => p.type === 'color');
     let body = '';
-    if (tab === 'input') body = inputs.length ? `<div class="fsec">INPUT</div>` + inputs.map(p => field(p, s.params[p.key])).join('') : '<p class="note">Indikator ini tidak memiliki input.</p>';
+    const grouped = list => { let g; return list.map(p => { const h = p.group && p.group !== g ? `<div class="fsec">${esc(p.group.toUpperCase())}</div>` : ''; g = p.group || g; return h + field(p, s.params[p.key]); }).join(''); };
+    if (tab === 'input') body = inputs.length ? (inputs[0].group ? '' : `<div class="fsec">INPUT</div>`) + grouped(inputs) : '<p class="note">Indikator ini tidak memiliki input.</p>';
     else if (tab === 'corak') {
-      body = (colors.length ? `<div class="fsec">WARNA</div>` + colors.map(p => field(p, s.params[p.key])).join('') : '') +
+      body = (colors.length ? (colors[0].group ? '' : `<div class="fsec">WARNA</div>`) + grouped(colors) : '') +
         `<div class="fsec">GARIS</div><div class="frow"><span>Ketebalan garis</span><div class="fctl"><select data-lw="1">${[['', 'Bawaan'], [1, '1px'], [2, '2px'], [3, '3px'], [4, '4px']].map(([v, n]) => `<option value="${v}" ${String(s.lw || '') === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
     } else {
       const v = s.vis || {};

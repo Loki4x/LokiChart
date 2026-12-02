@@ -6,7 +6,7 @@ import { compile, run, TEMPLATE, PineError } from './pine.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---- pewarnaan sintaks sederhana
-const HL_KW = /^(if|else|for|to|by|while|var|varip|and|or|not|switch|break|continue|true|false|na|int|float|bool|color|string|series|simple|const)$/;
+const HL_KW = /^(if|else|for|to|by|in|while|var|varip|type|method|and|or|not|switch|break|continue|true|false|na|int|float|bool|color|string|series|simple|const)$/;
 function highlight(code) {
   let out = '';
   const re = /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(#[0-9a-fA-F]{6,8}\b)|(\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)|([A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)*)(\s*\()?|([\s\S])/g;
@@ -253,7 +253,7 @@ plotshape(jual, "Jual", style=shape.triangledown, location=location.abovebar, co
 };
 
 const HELP = `<b>Yang didukung</b> (subset Pine Script v5/v6):<br>
-indicator(), input / input.int / float / bool / source / color / string (otomatis jadi pengaturan), var, :=, += , if / else, for, while, switch, ternary, fungsi sendiri (<code>f(x) =&gt;</code>), tuple <code>[a, b] = …</code>, riwayat <code>close[1]</code>, na / nz,
-math.*, ta.sma / ema / rma / wma / hma / vwma / rsi / macd / bb / atr / stdev / highest / lowest / change / crossover / crossunder / pivothigh / pivotlow / stoch / cci / mfi / vwap / dmi / supertrend / linreg / valuewhen / barssince, color.new / rgb / from_gradient,
-plot, hline, fill, bgcolor, plotshape, plotchar, label.new.<br>
-<b>Belum didukung:</b> strategy.*, request.security, array / matrix / map, line / box / table.`;
+indicator(), input.* (otomatis jadi pengaturan), var, :=, if / else, for, for…in, while, switch, fungsi &amp; <code>method</code> sendiri, <code>type</code> (UDT) + <code>.new()</code>, tuple, riwayat <code>close[1]</code>,
+array.*, line / box / label (+ setter), time() + sesi, timeframe.change, math.*, ta.* (sma, ema, rsi, macd, bb, atr, pivothigh/low, supertrend, …), color.*, str.*,
+plot, hline, fill, bgcolor, plotshape, plotchar.<br>
+<b>Belum didukung:</b> strategy.*, request.security, matrix / map, table, polyline.`;

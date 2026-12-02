@@ -143,10 +143,15 @@ export class Chart {
     const key = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${st.lw || ''}|${c.length}|${c[0].t}|${last.t}|${last.c}|${last.h}|${last.l}|${this.tfMs}`;
     const hit = this._cache.get(st.id);
     if (hit && hit.key === key) return hit.r;
+    // skrip berat: saat hanya candle terakhir yang bergerak, hitung ulang paling sering tiap 3 detik
+    const base = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${c.length}|${c[0].t}|${last.t}|${this.tfMs}`;
+    if (hit && hit.slow && hit.base === base && Date.now() - hit.at < 3000) { clearTimeout(this._slowT); this._slowT = setTimeout(() => this.invalidate?.(), 3100); return hit.r; }
     let r = null;
-    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: this.tick, symbol: this.symbol }); } catch (e) { console.warn(e); }
+    const t0 = performance.now();
+    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: 10 ** -this.digits, symbol: this.symbol }); } catch (e) { console.warn(e); }
+    const slow = performance.now() - t0 > 60;
     if (r && st.lw) for (const ln of r.lines || []) ln.width = st.lw * (ln.width && ln.width < 1.5 ? 0.75 : 1);
-    this._cache.set(st.id, { key, r });
+    this._cache.set(st.id, { key, r, base, slow, at: Date.now() });
     return r;
   }
   _mainStudies() { return this.hideStudies ? [] : this.studies.filter(s => !s.hidden && INDICATORS[s.type]?.pane === 'main' && this.visibleOnTf(s)); }
@@ -1098,6 +1103,7 @@ export class Chart {
           ctx.beginPath(); ctx.moveTo(x0, py(a0)); ctx.lineTo(x1, py(a1)); ctx.lineTo(x1, py(b1)); ctx.lineTo(x0, py(b0)); ctx.closePath(); ctx.fill();
         }
       }
+      if (r.objs) this._drawObjs(r.objs, from, to, py, true);
       for (const bx of r.boxes || []) {
         if (bx.i1 < from || bx.i0 > to) continue;
         const x0 = this.ix(bx.i0) - sp / 2, x1 = this.ix(bx.i1), y0 = py(bx.top), y1 = py(bx.bot);
@@ -1129,6 +1135,7 @@ export class Chart {
         else { ctx.textAlign = 'right'; ctx.fillText(sg.label, Math.min(x1, this.plot.w) - 2, y - 1); }
       }
     }
+    if (r.objs) this._drawObjs(r.objs, from, to, py, false);
     for (const m of r.marks || []) {
       if (m.i < from || m.i > to) continue;
       const x = this.ix(m.i), y = py(m.p) + (m.pos === 'above' ? -8 : 8);
@@ -1138,6 +1145,79 @@ export class Chart {
         ctx.fillStyle = m.color; roundRect(ctx, x - tw / 2, by, tw, 15, 3); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.fillText(m.text, x, m.pos === 'above' ? y - 2 : y + 2);
       } else { ctx.fillStyle = m.color; ctx.fillText(m.text, x, y); }
+    }
+  }
+
+  // objek gambar dari skrip Pine: box (belakang), line & label (depan)
+  _drawObjs(o, from, to, py, back) {
+    const { ctx } = this, W = this.plot.w;
+    const FS = { tiny: 9, small: 10, normal: 12, auto: 10, large: 15, huge: 20 };
+    const dash = st => /dot/.test(st) ? [2, 3] : /dash/.test(st) ? [6, 4] : [];
+    if (back) {
+      for (const b of o.boxes) {
+        const e = b.ext || 'none', xa = Math.min(b.x1, b.x2), xb = Math.max(b.x1, b.x2);
+        if ((xb < from - 1 && e !== 'right' && e !== 'both') || (xa > to + 1 && e !== 'left' && e !== 'both')) continue;
+        const x0 = e === 'left' || e === 'both' ? 0 : this.ix(xa), x1 = e === 'right' || e === 'both' ? W : this.ix(xb);
+        const y0 = py(Math.max(b.top, b.bot)), y1 = py(Math.min(b.top, b.bot));
+        if (b.bg) { ctx.fillStyle = b.bg; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+        if (b.border && b.bw > 0) { ctx.strokeStyle = b.border; ctx.lineWidth = b.bw; ctx.setLineDash(dash(b.bs)); ctx.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); ctx.setLineDash([]); }
+        if (b.text && b.tc) {
+          const fs = FS[b.ts] || 10; ctx.font = `${fs}px system-ui`; ctx.fillStyle = b.tc;
+          ctx.textAlign = b.ha === 'left' ? 'left' : b.ha === 'right' ? 'right' : 'center';
+          ctx.textBaseline = b.va === 'top' ? 'top' : b.va === 'bottom' ? 'bottom' : 'middle';
+          const tx = b.ha === 'left' ? x0 + 3 : b.ha === 'right' ? x1 - 3 : (Math.max(x0, 0) + Math.min(x1, W)) / 2;
+          const ty = b.va === 'top' ? y0 + 2 : b.va === 'bottom' ? y1 - 2 : (y0 + y1) / 2;
+          ctx.save(); ctx.beginPath(); ctx.rect(x0, y0 - 1, x1 - x0, y1 - y0 + 2); ctx.clip();
+          b.text.split('\n').forEach((t, k, L) => ctx.fillText(t, tx, ty + (k - (L.length - 1) / 2) * (fs + 2)));
+          ctx.restore();
+        }
+      }
+      return;
+    }
+    for (const l of o.lines) {
+      const e = l.ext || 'none', xa = Math.min(l.x1, l.x2), xb = Math.max(l.x1, l.x2);
+      if ((xb < from - 1 && e !== 'right' && e !== 'both') || (xa > to + 1 && e !== 'left' && e !== 'both')) continue;
+      let X1 = this.ix(l.x1), Y1 = py(l.y1), X2 = this.ix(l.x2), Y2 = py(l.y2);
+      const k = X2 !== X1 ? (Y2 - Y1) / (X2 - X1) : 0;
+      if ((e === 'right' || e === 'both') && X2 !== X1) { const xr = X2 >= X1 ? W : 0; Y2 = Y1 + k * (xr - X1); X2 = xr; }
+      if ((e === 'left' || e === 'both') && X2 !== X1) { const xl = X2 >= X1 ? 0 : W; Y1 = Y1 + k * (xl - X1); X1 = xl; }
+      ctx.strokeStyle = l.color; ctx.lineWidth = l.width || 1; ctx.setLineDash(dash(l.style));
+      ctx.beginPath(); ctx.moveTo(X1, Y1); ctx.lineTo(X2, Y2); ctx.stroke(); ctx.setLineDash([]);
+      const head = (ax, ay, bx, by) => { const a = Math.atan2(ay - by, ax - bx), s = 7; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax - s * Math.cos(a - .45), ay - s * Math.sin(a - .45)); ctx.lineTo(ax - s * Math.cos(a + .45), ay - s * Math.sin(a + .45)); ctx.closePath(); ctx.fillStyle = l.color; ctx.fill(); };
+      if (/arrow_right|arrow_both/.test(l.style)) head(X2, Y2, X1, Y1);
+      if (/arrow_left|arrow_both/.test(l.style)) head(X1, Y1, X2, Y2);
+    }
+    const SHAPES = { style_triangleup: '▲', style_triangledown: '▼', style_arrowup: '⬆', style_arrowdown: '⬇', style_circle: '●', style_square: '■', style_diamond: '◆', style_cross: '✚', style_xcross: '✕', style_flag: '⚑' };
+    for (const lb of o.labels) {
+      if (lb.x < from - 2 || lb.x > to + 30) continue;
+      const x = this.ix(lb.x), y = py(lb.y), st = lb.style, fs = FS[lb.size] || 12;
+      if (SHAPES[st]) {
+        ctx.font = `${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = lb.color || lb.tc || this.theme.axisText;
+        ctx.fillText(SHAPES[st], x, y);
+        if (lb.text) { ctx.fillStyle = lb.tc || this.theme.axisText; ctx.font = `${Math.max(9, fs - 2)}px system-ui`; ctx.textBaseline = st.includes('down') ? 'bottom' : 'top'; ctx.fillText(lb.text, x, st.includes('down') ? y - fs * .7 : y + fs * .7); }
+        continue;
+      }
+      if (!lb.text) continue;
+      ctx.font = `${fs}px system-ui`;
+      const lines = lb.text.split('\n'), lh = fs + 3, tw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 10, th = lines.length * lh + 4, gap = 5;
+      let bx, by;
+      if (st.includes('label_left')) { bx = x + gap; by = y - th / 2; }
+      else if (st.includes('label_right')) { bx = x - gap - tw; by = y - th / 2; }
+      else if (st.includes('label_up') || st.includes('lower')) { bx = x - tw / 2; by = y + gap; }
+      else if (st.includes('label_center') || st === 'style_none' || st.includes('outline')) { bx = x - tw / 2; by = y - th / 2; }
+      else { bx = x - tw / 2; by = y - gap - th; } // label_down (bawaan)
+      if (lb.color && st !== 'style_none') {
+        ctx.fillStyle = lb.color; roundRect(ctx, bx, by, tw, th, 3); ctx.fill();
+        ctx.beginPath(); // ekor penunjuk
+        if (st.includes('label_left')) { ctx.moveTo(x, y); ctx.lineTo(bx + 1, y - 4); ctx.lineTo(bx + 1, y + 4); }
+        else if (st.includes('label_right')) { ctx.moveTo(x, y); ctx.lineTo(bx + tw - 1, y - 4); ctx.lineTo(bx + tw - 1, y + 4); }
+        else if (st.includes('label_up')) { ctx.moveTo(x, y); ctx.lineTo(x - 4, by + 1); ctx.lineTo(x + 4, by + 1); }
+        else if (st.includes('label_down')) { ctx.moveTo(x, y); ctx.lineTo(x - 4, by + th - 1); ctx.lineTo(x + 4, by + th - 1); }
+        ctx.fill();
+      }
+      ctx.fillStyle = lb.tc || (lb.color ? '#ffffff' : this.theme.axisText);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      lines.forEach((t, k) => ctx.fillText(t, bx + tw / 2, by + 2 + lh * (k + .5)));
     }
   }
 
