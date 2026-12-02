@@ -9,6 +9,8 @@
 //   marks:   [{ i, p, text, color, pos: 'above'|'below' }]
 //   range:   [min, max] (opsional untuk pane)
 
+import { compile, run } from './pine.js';
+
 const SRC = {
   close: c => c.c, open: c => c.o, high: c => c.h, low: c => c.l,
   hl2: c => (c.h + c.l) / 2, hlc3: c => (c.h + c.l + c.c) / 3, ohlc4: c => (c.o + c.h + c.l + c.c) / 4,
@@ -330,10 +332,32 @@ export const INDICATORS = {
 };
 
 export function defaultParams(type) {
-  return Object.fromEntries(INDICATORS[type].params.map(p => [p.key, p.def]));
+  return Object.fromEntries((INDICATORS[type]?.params || []).map(p => [p.key, p.def]));
 }
+
+// ---------- Skrip Pine buatan pengguna → indikator ----------
+// Skrip disimpan sebagai { id, name, code, updated }. Kunci indikator: 'pine_' + id.
+export function registerScript(sc) {
+  const key = 'pine_' + sc.id, prev = INDICATORS[key];
+  let prog = null, error = null;
+  try { prog = compile(sc.code); } catch (e) { error = e; }
+  const meta = prog?.meta || { title: sc.name, short: '', overlay: false };
+  INDICATORS[key] = {
+    name: sc.name || meta.title, short: meta.short || meta.title || sc.name, pane: meta.overlay ? 'main' : 'sub',
+    params: prog?.params || [], script: sc.id, rev: (prev?.rev || 0) + 1, error,
+    calc(c, p, ctx) {
+      if (!prog) return null;
+      try { const r = run(prog, c, p, ctx); this.error = null; return r; }
+      catch (e) { this.error = e; return null; } // error ditampilkan di editor & daftar skrip
+    },
+  };
+  return INDICATORS[key];
+}
+export function unregisterScript(id) { delete INDICATORS['pine_' + id]; }
+
 export function indicatorLabel(inst) {
   const def = INDICATORS[inst.type];
+  if (!def) return 'Skrip dihapus';
   const vals = def.params.filter(p => p.type === 'number').map(p => inst.params[p.key]);
   return `${def.short}${vals.length ? ' ' + vals.join(', ') : ''}`;
 }

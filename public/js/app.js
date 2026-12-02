@@ -13,6 +13,7 @@ import { initDrawUI } from './drawui.js';
 import { initSettings } from './settings.js';
 import { initStudyUI } from './studyui.js';
 import { initPaper } from './paper.js';
+import { initPineUI } from './pineui.js';
 import { tfMs, tfName, TF_GROUPS, ALL_TFS, parseTf } from './data/timeframes.js';
 
 const $ = s => document.querySelector(s);
@@ -58,6 +59,7 @@ const IC = {
   compass: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M15.5 8.5L13.5 13.5L8.5 15.5L10.5 10.5Z', menu: 'M4 6H20 M4 12H20 M4 18H20',
   save: 'M12 3V15 M7 10L12 15L17 10 M5 19H19', open: 'M3 7H10L12 9H21V19H3Z', plus: 'M12 5V19 M5 12H19', info: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 11V16 M12 8h.01',
   gauge: 'M4 16a8 8 0 0 1 16 0 M12 16L16 10', help: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14 M12 17h.01',
+  code: 'M8 7L3 12L8 17 M16 7L21 12L16 17 M14 4L10 20',
   alarmBig: 'M12 13m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 9V13L14 15 M5 3L2 6 M19 3L22 6 M18 18h5 M20.5 15.5v5',
 };
 
@@ -876,7 +878,7 @@ $('#closeInd').onclick = () => $('#indModal').classList.add('hidden');
 $('#indModal').onclick = e => { if (e.target.id === 'indModal') $('#indModal').classList.add('hidden'); };
 $('#indSearch').oninput = renderIndModal;
 function renderIndModal() {
-  const nav = [['PRIBADI', [['favorit', 'Favorit', IC.star], ['template', 'Template', IC.tpl], ['aktif', 'Di chart ini', IC.layers]]], ['BAWAAN', [['teknikal', 'Teknikal', IC.ind]]]];
+  const nav = [['PRIBADI', [['skrip', 'Skrip saya', IC.code], ['favorit', 'Favorit', IC.star], ['template', 'Template', IC.tpl], ['aktif', 'Di chart ini', IC.layers]]], ['BAWAAN', [['teknikal', 'Teknikal', IC.ind]]]];
   $('#indNav').innerHTML = nav.map(([h, items]) => `<h6>${h}</h6>` + items.map(([k, n, ic]) => `<button data-nav="${k}" class="${indNav === k ? 'on' : ''}">${icon(ic)}${n}</button>`).join('')).join('');
   const q = $('#indSearch').value.trim().toLowerCase(), cfg = act().cfg;
   $('#indChips').innerHTML = indNav === 'teknikal' && !q ? [['all', 'Seluruh'], ['tren', 'Tren'], ['osilator', 'Osilator'], ['volume', 'Volume'], ['volatilitas', 'Volatilitas']].map(([k, n]) => `<button data-chip="${k}" class="${indChip === k ? 'on' : ''}">${n}</button>`).join('') : '';
@@ -884,10 +886,17 @@ function renderIndModal() {
     <div class="nm">${esc(d.name)}<small>${d.pane === 'sub' ? 'Pane terpisah' : 'Di chart utama'}</small></div><span class="tag">+ Tambah</span></div>`;
   let html = '';
   if (q || indNav === 'teknikal' || indNav === 'favorit') {
-    html = Object.entries(INDICATORS).filter(([k, d]) => (!q || d.name.toLowerCase().includes(q)) && (q || indNav !== 'favorit' || state.indFav.includes(k)) && (q || indNav !== 'teknikal' || indChip === 'all' || IND_GROUPS[indChip].includes(k))).map(([k, d]) => row(k, d)).join('')
+    html = Object.entries(INDICATORS).filter(([k, d]) => (!q || d.name.toLowerCase().includes(q)) && (q || indNav !== 'favorit' || state.indFav.includes(k)) && (q || indNav !== 'teknikal' || (!d.script && (indChip === 'all' || IND_GROUPS[indChip].includes(k))))).map(([k, d]) => row(k, d)).join('')
       || `<div class="empty">${indNav === 'favorit' ? 'Belum ada favorit. Ketuk ★ pada indikator.' : 'Tidak ditemukan.'}</div>`;
+  } else if (indNav === 'skrip') {
+    const list = pine.list();
+    html = list.length ? `<button class="primary block pine-new" data-pnew="1">${icon(IC.plus)} Buat skrip</button>` + list.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(sc => {
+      const d = INDICATORS['pine_' + sc.id], on = pine.isOnChart(sc.id);
+      return `<div class="ind-row" data-pid="${sc.id}"><div class="nm">${esc(sc.name)}<small>${d?.error ? '<span class="err">Error — buka untuk memperbaiki</span>' : d?.pane === 'main' ? 'Di chart utama' : 'Pane terpisah'}${on ? ' · di chart' : ''}</small></div>
+        <span class="tag" data-pa="add">+ Tambah</span><button class="icon-btn" data-pa="edit" title="Edit kode">${icon(IC.code)}</button><button class="icon-btn" data-pa="del" title="Hapus">${icon(IC.trash)}</button></div>`;
+    }).join('') : `<div class="empty-al pine-empty">${icon(IC.code)}<b>Belum ada skrip pribadi</b>Mulailah membuat indikator Anda sendiri dengan Pine Script — tulis kodenya, dan hasilnya langsung tampil di chart.<br><button class="primary" data-pnew="1">Buat skrip</button></div>`;
   } else if (indNav === 'aktif') {
-    html = cfg.studies.map(s => `<div class="ind-row" data-id="${s.id}"><div class="nm">${esc(indicatorLabel(s))}<small>${INDICATORS[s.type].pane === 'sub' ? 'Pane terpisah' : 'Di chart utama'}</small></div>
+    html = cfg.studies.filter(s => INDICATORS[s.type]).map(s => `<div class="ind-row" data-id="${s.id}"><div class="nm">${esc(indicatorLabel(s))}<small>${INDICATORS[s.type].pane === 'sub' ? 'Pane terpisah' : 'Di chart utama'}</small></div>
       <button class="icon-btn" data-a="eye" title="Tampil/sembunyi">${icon(s.hidden ? IC.eyeoff : IC.eye)}</button>
       <button class="icon-btn" data-a="set" title="Pengaturan">${icon(IC.gear)}</button>
       <button class="icon-btn" data-a="del" title="Hapus">${icon(IC.trash)}</button></div>`).join('') || '<div class="empty">Belum ada indikator di chart ini.</div>';
@@ -908,6 +917,16 @@ $('#indList').onclick = e => {
     const name = prompt('Nama template indikator:', `Template ${state.indTemplates.length + 1}`);
     if (name) { state.indTemplates.push({ name, studies: cfg.studies.map(s => ({ type: s.type, params: { ...s.params } })) }); save(); renderIndModal(); }
     return;
+  }
+  if (e.target.closest('[data-pnew]')) return pine.open(null);
+  const prow = e.target.closest('[data-pid]');
+  if (prow) {
+    const id = prow.dataset.pid, pa = e.target.closest('[data-pa]')?.dataset.pa || 'edit';
+    if (pa === 'edit') return pine.open(id);
+    if (pa === 'del') { if (pine.del(id)) { renderIndModal(); } return; }
+    const def = INDICATORS['pine_' + id];
+    if (def?.error) { toast('Skrip masih error — buka editor untuk memperbaiki'); return pine.open(id); }
+    cfg.studies.push({ id: uid(), type: 'pine_' + id, params: studyParams('pine_' + id) }); save(); p.chart.invalidate(); toast(`${def.name} ditambahkan`); return renderIndModal();
   }
   const tdel = e.target.closest('[data-tdel]'); if (tdel) { state.indTemplates.splice(+tdel.dataset.tdel, 1); save(); return renderIndModal(); }
   const tpl = e.target.closest('[data-tpl]');
@@ -1038,6 +1057,13 @@ document.addEventListener('pointerdown', e => {
 // ---------- Pengaturan chart (dialog bermenu kiri; juga dibuka dengan ketuk 2x pada chart) ----------
 const paper = initPaper({ chart, cfg: () => act().cfg, state, save, toast, onChange: () => renderReplayBar(), openForm: (...a) => { formCancel = null; openForm(...a); }, fmt: v => chart().fmt(v) });
 $('#closePaper').onclick = () => $('#paperPanel').classList.add('hidden');
+const pine = initPineUI({
+  state, save, toast, act, uid, popMenu, allPanes: () => panes,
+  userId: () => auth.user?.id,
+  owner: () => (auth.user?.email || '').split('@')[0] || 'saya',
+  cloud: () => ds.mode === 'cloud' && auth.user ? sbClient() : null,
+  onChange: () => { if (!$('#indModal').classList.contains('hidden')) renderIndModal(); },
+});
 const studyUI = initStudyUI({ pane: act, state, save, toast, popMenu, uid });
 const chartSettings = initSettings({
   state, save, toast,
@@ -1709,7 +1735,7 @@ const menuPage = new MenuPage($('#menuBody'), {
   document.body.classList.toggle('dark', state.theme === 'dark');
   await requireLogin(); // wajib login sebelum memakai aplikasi
   await ds.init();
-  if (ds.mode === 'cloud') { try { syncMtBrokers((await ds.cloudInfo()).mt); } catch { /* */ } }
+  if (ds.mode === 'cloud') { try { syncMtBrokers((await ds.cloudInfo()).mt); } catch { /* */ } pine.pull(); }
   try { SYMBOLS = await ds.symbols(); } catch { toast('Gagal memuat daftar simbol'); }
   for (const cs of state.customSymbols || []) if (!symInfo(cs.symbol, cs.broker)) SYMBOLS.push(cs);
   addMtSymbols();

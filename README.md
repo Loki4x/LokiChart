@@ -69,6 +69,18 @@ Supabase → Authentication → Providers → Email: aktifkan/nonaktifkan "Confi
 
 Selama `SUPABASE_URL` kosong, aplikasi tetap berjalan tanpa login seperti sebelumnya.
 
+## Skrip saya (Pine Script)
+
+Buat indikator sendiri: **Indikator → Skrip saya → Buat skrip**, tulis/tempel kode, lalu **Tambahkan ke chart**.
+LokiChart menjalankan *subset* Pine Script v5/v6 dengan penerjemah sendiri (`public/js/pine.js`), bar demi bar seperti TradingView.
+
+- Didukung: `indicator()/study()`, `input.*` (otomatis jadi pengaturan indikator), `var`, `:=`, `+=`, `if/else`, `for`, `while`, `switch`,
+  fungsi sendiri `f(x) =>`, tuple `[a, b] = …`, riwayat `close[1]`, `na/nz`, `math.*`, `ta.*` (sma, ema, rma, wma, hma, vwma, rsi, macd, bb, atr,
+  stdev, highest, lowest, change, crossover/crossunder, pivothigh/low, stoch, cci, mfi, vwap, dmi, supertrend, linreg, valuewhen, barssince, …),
+  `color.*`, `plot`, `hline`, `fill`, `bgcolor`, `plotshape`, `plotchar`, `label.new`.
+- Belum didukung: `strategy.*`, `request.security`, `array/matrix/map`, `line/box/table`. Error ditampilkan dengan nomor baris.
+- Skrip disimpan di perangkat, dan bila login (mode cloud) juga di tabel `user_scripts` sehingga tersinkron antar perangkat.
+
 ## Versi web (dengan server)
 
 Butuh Node.js 22+.

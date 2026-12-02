@@ -139,11 +139,12 @@ export class Chart {
   studyResult(st) {
     const c = this.candles, last = c[c.length - 1];
     if (!last) return null;
-    const key = `${st.type}|${JSON.stringify(st.params)}|${st.lw || ''}|${c.length}|${c[0].t}|${last.t}|${last.c}|${last.h}|${last.l}|${this.tfMs}`;
+    const def = INDICATORS[st.type]; if (!def) return null;
+    const key = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${st.lw || ''}|${c.length}|${c[0].t}|${last.t}|${last.c}|${last.h}|${last.l}|${this.tfMs}`;
     const hit = this._cache.get(st.id);
     if (hit && hit.key === key) return hit.r;
     let r = null;
-    try { r = INDICATORS[st.type].calc(c, st.params, { tfMs: this.tfMs }); } catch (e) { console.warn(e); }
+    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: this.tick, symbol: this.symbol }); } catch (e) { console.warn(e); }
     if (r && st.lw) for (const ln of r.lines || []) ln.width = st.lw * (ln.width && ln.width < 1.5 ? 0.75 : 1);
     this._cache.set(st.id, { key, r });
     return r;
@@ -1082,11 +1083,17 @@ export class Chart {
     const { ctx } = this;
     const sp = this.spacing;
     if (back) {
+      if (r.bg) {
+        const H = this._bgH || this.plot.h, top = this._bgTop || 0, bw = sp + 0.6;
+        for (let i = from; i <= to; i++) { const c = r.bg[i]; if (!c) continue; ctx.fillStyle = c; ctx.fillRect(this.ix(i) - sp / 2, top, bw, H); }
+      }
       for (const bd of r.bands || []) {
         for (let i = Math.max(1, from); i <= to; i++) {
           const a0 = bd.a[i - 1], a1 = bd.a[i], b0 = bd.b[i - 1], b1 = bd.b[i];
           if (a0 == null || a1 == null || b0 == null || b1 == null) continue;
-          ctx.fillStyle = bd.fill || (a1 >= b1 ? bd.fillUp : bd.fillDown);
+          const fc = bd.colors ? bd.colors[i] : bd.fill || (a1 >= b1 ? bd.fillUp : bd.fillDown);
+          if (!fc) continue;
+          ctx.fillStyle = fc;
           const x0 = this.ix(i - 1), x1 = this.ix(i);
           ctx.beginPath(); ctx.moveTo(x0, py(a0)); ctx.lineTo(x1, py(a1)); ctx.lineTo(x1, py(b1)); ctx.lineTo(x0, py(b0)); ctx.closePath(); ctx.fill();
         }
@@ -1105,6 +1112,7 @@ export class Chart {
       for (let i = from; i <= to; i++) { const v = hs.v[i]; if (v == null) continue; ctx.fillStyle = hs.colors[i]; const y = py(v); ctx.fillRect(this.ix(i) - bw / 2, Math.min(y, z), bw, Math.max(1, Math.abs(y - z))); }
     }
     for (const ln of r.lines || []) {
+      if (ln.colors || ln.dots || ln.step) { this._drawLineX(ln, from, to, py); continue; }
       ctx.strokeStyle = ln.color; ctx.lineWidth = ln.width || 1.5; ctx.setLineDash(ln.dash || []);
       ctx.beginPath(); let st = false;
       for (let i = from; i <= to; i++) { const v = ln.v[i]; if (v == null) { st = false; continue; } const X = this.ix(i), Y = py(v); st ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); st = true; }
@@ -1130,6 +1138,24 @@ export class Chart {
         ctx.fillStyle = m.color; roundRect(ctx, x - tw / 2, by, tw, 15, 3); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.fillText(m.text, x, m.pos === 'above' ? y - 2 : y + 2);
       } else { ctx.fillStyle = m.color; ctx.fillText(m.text, x, y); }
+    }
+  }
+
+  // garis dengan warna per bar / titik / tangga (dipakai skrip Pine)
+  _drawLineX(ln, from, to, py) {
+    const { ctx } = this, w = ln.width || 1.5;
+    ctx.lineWidth = w; ctx.setLineDash([]);
+    for (let i = from; i <= to; i++) {
+      const v = ln.v[i]; if (v == null) continue;
+      const col = (ln.colors && ln.colors[i]) || ln.color; if (!col) continue;
+      const X = this.ix(i), Y = py(v);
+      if (ln.dots) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X, Y, Math.max(1.5, w), 0, Math.PI * 2); ctx.fill(); continue; }
+      const p = ln.v[i - 1]; if (p == null || i === from) continue;
+      ctx.strokeStyle = col; ctx.beginPath();
+      const X0 = this.ix(i - 1), Y0 = py(p);
+      ctx.moveTo(X0, Y0);
+      if (ln.step) { ctx.lineTo(X, Y0); }
+      ctx.lineTo(X, Y); ctx.stroke();
     }
   }
 
@@ -1202,7 +1228,9 @@ export class Chart {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.beginPath(); ctx.rect(0, pn.top, w, pn.h); ctx.clip();
+    this._bgTop = pn.top; this._bgH = pn.h;
     this._drawResult(r, from, to, map, { back: true });
+    this._bgTop = this._bgH = 0;
     this._drawResult(r, from, to, map, { back: false });
     ctx.restore();
     this._legend(pn.st, 10, pn.top + 12, r);

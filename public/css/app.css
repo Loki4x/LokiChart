@@ -583,3 +583,39 @@ label.chk.dis { color: var(--muted); }
 #adminModal .modal-box { width: min(560px, 96vw); }
 #adSave { margin-top: 12px; }
 #adStatus { white-space: pre-wrap; }
+
+/* ---------- Editor Pine (Skrip saya) ---------- */
+.pine-ed { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); animation: lcPage .26s var(--ease); }
+.pine-ed.hidden { display: none; }
+.pe-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.pe-title { border: 0; background: transparent; font-size: 17px; font-weight: 700; padding: 8px 6px; cursor: pointer; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.pe-save { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; font-weight: 600; font-size: 15px; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--text); }
+.pe-save:hover { background: var(--soft); }
+.pe-body { flex: 1; display: flex; min-height: 0; position: relative; font: 13.5px/20px ui-monospace, "SFMono-Regular", Menlo, Consolas, "Roboto Mono", monospace; }
+.pe-gwrap { width: 42px; flex: none; overflow: hidden; background: var(--bg); border-right: 1px solid var(--line); }
+.pe-gutter { padding: 10px 0; color: var(--muted); text-align: right; will-change: transform; }
+.pe-gutter div { padding-right: 8px; height: 20px; }
+.pe-gutter div.err { background: rgba(242,54,69,.18); color: var(--down); font-weight: 700; }
+.pe-code { flex: 1; position: relative; overflow: hidden; }
+.pe-code pre, .pe-code textarea { margin: 0; padding: 10px 12px; font: inherit; white-space: pre; tab-size: 4; letter-spacing: 0; }
+.pe-code pre { position: absolute; left: 0; top: 0; min-width: 100%; pointer-events: none; color: var(--text); will-change: transform; }
+.pe-code textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; background: transparent; color: transparent; caret-color: var(--text); overflow: auto; }
+.pe-code textarea::selection { background: rgba(41,98,255,.25); color: transparent; }
+.pe-code i { font-style: normal; }
+.pe-code .pc { color: #787b86; } .pe-code .ps { color: #089981; } .pe-code .pn { color: #e65100; }
+.pe-code .pk { color: #2962ff; font-weight: 600; } .pe-code .pf { color: #9c27b0; } .pe-code .pv { color: #00838f; }
+body.dark .pe-code .ps { color: #4caf50; } body.dark .pe-code .pn { color: #ffb74d; } body.dark .pe-code .pk { color: #64b5f6; } body.dark .pe-code .pf { color: #ce93d8; } body.dark .pe-code .pv { color: #4dd0e1; }
+.pe-keys { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; border-top: 1px solid var(--line); scrollbar-width: none; }
+.pe-keys button { flex: none; min-width: 38px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; font: 13px ui-monospace, Menlo, Consolas, monospace; cursor: pointer; color: var(--text); }
+.pe-console { max-height: 30vh; overflow-y: auto; padding: 8px 12px; font-size: 12.5px; line-height: 1.5; color: var(--muted); border-top: 1px solid var(--line); }
+.pe-console.ok { color: var(--up); } .pe-console.err { color: var(--down); background: rgba(242,54,69,.06); }
+.pe-console .w { color: #e65100; } .pe-console code { background: var(--soft); padding: 0 4px; border-radius: 4px; }
+.pe-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.pe-foot .primary { flex: 1; max-width: 360px; }
+.pine-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.5; max-width: 360px; margin: 0 auto; }
+.pine-empty .primary { margin-top: 14px; }
+.pine-new { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; }
+.pine-new svg { width: 18px; height: 18px; }
+.ind-row .err { color: var(--down); }
+@media (prefers-reduced-motion: reduce) { .pine-ed { animation: none; } }
+.mi.danger { color: var(--down); }

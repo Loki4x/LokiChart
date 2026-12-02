@@ -73,6 +73,7 @@ export function initStudyUI(ctx) {
     if (p.type === 'bool') return `<label class="chk"><input type="checkbox" data-k="${p.key}" ${v ? 'checked' : ''}> ${esc(p.label)}</label>`;
     if (p.type === 'select') return `<div class="frow"><span>${esc(p.label)}</span><div class="fctl"><select data-k="${p.key}">${p.options.map(o => `<option ${String(o) === String(v) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div></div>`;
     if (p.type === 'color') return `<div class="frow"><span>${esc(p.label)}</span><div class="fctl"><input type="color" data-k="${p.key}" value="${esc(v)}"></div></div>`;
+    if (p.type === 'text') return `<div class="frow"><span>${esc(p.label)}</span><div class="fctl"><input type="text" data-k="${p.key}" value="${esc(v ?? '')}"></div></div>`;
     return `<div class="frow"><span>${esc(p.label)}</span><div class="fctl"><input type="number" inputmode="decimal" data-k="${p.key}" value="${v}" min="${p.min}" max="${p.max}" step="${p.step || 1}"></div></div>`;
   }
   function render() {
