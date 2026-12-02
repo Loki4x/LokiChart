@@ -44,10 +44,12 @@ jobs:
           cp public/js/data/*.js supabase/functions/candles/_shared/data/
       - name: Hubungkan proyek
         if: steps.cfg.outputs.ok == 'true'
-        run: supabase link --project-ref "$PROJECT_REF" -p "$SUPABASE_DB_PASSWORD"
+        run: supabase link --project-ref "$PROJECT_REF"
       - name: Migrasi database
         if: steps.cfg.outputs.ok == 'true'
-        run: supabase db push -p "$SUPABASE_DB_PASSWORD"
+        run: |
+          # CLI membaca password dari SUPABASE_DB_PASSWORD; nama flag target berbeda antar versi CLI
+          supabase db push --linked --yes || supabase db push --remote --yes || supabase db push --linked
       - name: Deploy fungsi candles
         if: steps.cfg.outputs.ok == 'true'
         run: supabase functions deploy candles --project-ref "$PROJECT_REF"
