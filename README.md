@@ -79,8 +79,15 @@ LokiChart menjalankan *subset* Pine Script v5/v6 dengan penerjemah sendiri (`pub
   beberapa perintah dalam satu baris (`a := 1, b := 2`), `array.*`, `line/box/label` (+ semua setter/getter, `xloc.bar_time`),
   `time(tf, sesi, zona)`, `timeframe.change`, `na/nz`, `math.*`, `ta.*` (sma, ema, rma, wma, hma, vwma, rsi, macd, bb, atr, stdev, highest, lowest,
   change, crossover/crossunder, pivothigh/low, stoch, cci, mfi, vwap, dmi, supertrend, linreg, valuewhen, barssince, …), `color.*`, `str.*`,
-  `plot`, `hline`, `fill`, `bgcolor`, `plotshape`, `plotchar`. `chart.fg_color/bg_color`. Contoh yang sudah diuji: *ICT Killzones Toolkit* dan *Volumetric Order Flow Structure* [LuxAlgo].
-- Belum didukung: `strategy.*`, `request.security`, `matrix/map`, `table`, `polyline`. Error ditampilkan dengan nomor baris.
+  `plot`, `hline`, `fill` (termasuk gradien), `bgcolor`, `plotshape`, `plotchar`, `plotarrow`, `plotcandle`, `plotbar`, `barcolor`. `chart.fg_color/bg_color`.
+  Contoh yang sudah diuji: *ICT Killzones Toolkit* dan *Volumetric Order Flow Structure* [LuxAlgo].
+- Strategi: `strategy()` + `strategy.entry/order/exit/close/close_all/cancel` (market, limit, stop, profit/loss, trailing, pyramiding, komisi),
+  variabel `strategy.position_size`, `netprofit`, `equity`, `opentrades.*`, `closedtrades.*`. Penanda masuk/keluar dan ringkasan backtest tampil di chart.
+- `request.security` dan `request.security_lower_tf`: timeframe lebih tinggi/rendah dari simbol yang sama (digabung dari data chart) atau simbol lain
+  (diambil dari broker, hasil diperbarui otomatis setelah data tiba); `lookahead`, `gaps`, `ticker.heikinashi`.
+- `table` (sel, warna, merge), `map`, `matrix`, `linefill`, `polyline`, `chart.point`, `enum` + `input.enum`, `str.format` dengan pola angka/tanggal,
+  sintaks v4 (`study`, `security`, `rsi()`, `tickerid`, `transp`, `iff` …), `library`/`export`.
+- Belum didukung: `import` library, `request.financial/economic/dividends`, ticker renko/kagi. Error ditampilkan dengan nomor baris.
 - Skrip disimpan di perangkat, dan bila login (mode cloud) juga di tabel `user_scripts` sehingga tersinkron antar perangkat.
 
 ## Versi web (dengan server)

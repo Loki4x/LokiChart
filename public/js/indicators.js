@@ -347,11 +347,31 @@ export function registerScript(sc) {
     params: prog?.params || [], script: sc.id, rev: (prev?.rev || 0) + 1, error,
     calc(c, p, ctx) {
       if (!prog) return null;
-      try { const r = run(prog, c, p, ctx); this.error = null; return r; }
+      try { const r = run(prog, c, p, { ...ctx, data: pineData }); this.error = null; return r; }
       catch (e) { this.error = e; return null; } // error ditampilkan di editor & daftar skrip
     },
   };
   return INDICATORS[key];
+}
+// data simbol/timeframe lain untuk request.security (diambil async, disimpan sementara)
+const extCache = new Map();
+let extFetch = null, extOnData = null;
+export function setPineData(fetcher, onData) { extFetch = fetcher; extOnData = onData; }
+function pineData(broker, symbol, tf) {
+  if (!extFetch) return { error: 'tidak ada sumber data' };
+  const k = `${broker}|${symbol}|${tf}`, hit = extCache.get(k), now = Date.now();
+  if (hit && (hit.loading || now - hit.at < (hit.error ? 30e3 : 60e3))) return hit;
+  const ent = { loading: true, at: now, candles: hit?.candles || null };
+  extCache.set(k, ent);
+  Promise.resolve().then(() => extFetch(broker, symbol, tf)).then(d => {
+    extCache.set(k, { candles: d?.candles || [], at: Date.now() });
+  }).catch(e => {
+    extCache.set(k, { error: e?.message || 'gagal memuat', at: Date.now(), candles: ent.candles });
+  }).finally(() => {
+    for (const d of Object.values(INDICATORS)) if (d.script) d.rev = (d.rev || 0) + 1;
+    extOnData?.();
+  });
+  return ent;
 }
 export function unregisterScript(id) { delete INDICATORS['pine_' + id]; }
 

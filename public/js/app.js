@@ -3,7 +3,7 @@ import { TOOLS, CATEGORIES, UTILITIES, VISUAL } from './tools.js';
 import { initDraggable } from './draggable.js';
 import { SYMBOLS as SYMBOL_LIST } from './data/symbols.js';
 import { FA, FA_CATS } from './faicons.js';
-import { INDICATORS, defaultParams, indicatorLabel, technicalRating } from './indicators.js';
+import { INDICATORS, defaultParams, indicatorLabel, technicalRating, setPineData } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds, mtAccounts, metaapiAccounts } from './datasource.js';
 import { requireLogin, logout, auth, isAdmin, client as sbClient, callFn } from './auth.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
@@ -199,7 +199,7 @@ class Pane {
     clearInterval(this.timer);
     const c = this.chart, cfg = this.cfg;
     if (c.replay) c.stopReplay();
-    c.chartType = cfg.chartType; c.studies = cfg.studies; c.loadingText = null;
+    c.chartType = cfg.chartType; c.studies = cfg.studies; c.loadingText = null; c.symbol = cfg.symbol; c.broker = cfg.broker;
     c.setData([], {});
     c.setDrawings(JSON.parse(localStorage.getItem(`ac:drawings:${cfg.symbol}`) || '[]'));
     syncAlerts(); this.updateLegend();
@@ -1064,6 +1064,8 @@ const pine = initPineUI({
   cloud: () => ds.mode === 'cloud' && auth.user ? sbClient() : null,
   onChange: () => { if (!$('#indModal').classList.contains('hidden')) renderIndModal(); },
 });
+// data simbol/timeframe lain untuk request.security di skrip Pine
+setPineData((b, s, tf) => ds.candles(b, s, tf, 1500), () => panes.forEach(p => p.chart.invalidate()));
 const studyUI = initStudyUI({ pane: act, state, save, toast, popMenu, uid });
 const chartSettings = initSettings({
   state, save, toast,

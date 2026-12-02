@@ -105,12 +105,16 @@ export function initPineUI(ctx) {
       const prog = compile(code);
       const c = act()?.chart?.candles || [];
       let r = null;
-      if (c.length) r = run(prog, c, defaultParamsOf(prog), { tfMs: act().chart.tfMs });
+      const ch = act()?.chart;
+      if (c.length) r = run(prog, c, defaultParamsOf(prog), { tfMs: ch.tfMs, tick: 10 ** -(ch.digits ?? 2), symbol: ch.symbol, broker: ch.broker, fg: ch.theme?.text, bg: ch.cs?.bg || ch.theme?.bg });
       markErr(0);
       const parts = [];
-      if (r) { if (r.lines.length) parts.push(`${r.lines.length} plot`); if (r.hist.length) parts.push(`${r.hist.length} histogram`); if (r.levels.length) parts.push(`${r.levels.length} hline`); if (r.bands.length) parts.push(`${r.bands.length} fill`); if (r.marks.length) parts.push(`${r.marks.length} penanda`); if (r.bg) parts.push('bgcolor'); }
+      if (r) { if (r.lines.length) parts.push(`${r.lines.length} plot`); if (r.hist.length) parts.push(`${r.hist.length} histogram`); if (r.levels.length) parts.push(`${r.levels.length} hline`); if (r.bands.length) parts.push(`${r.bands.length} fill`); if (r.marks.length) parts.push(`${r.marks.length} penanda`); if (r.bg) parts.push('bgcolor'); if (r.objs) parts.push(`${r.objs.lines.length + r.objs.boxes.length + r.objs.labels.length} objek`); if (r.tables) parts.push(`${r.tables.length} tabel`); if (r.candles) parts.push('plotcandle'); }
       const warn = r?.warnings?.length ? `<br><span class="w">⚠ ${r.warnings.map(esc).join(', ')}</span>` : '';
-      setConsole('ok', `✓ Kompilasi berhasil — “${esc(prog.meta.title)}” (${prog.meta.overlay ? 'di chart utama' : 'pane terpisah'}${parts.length ? ', ' + parts.join(', ') : ''})${prog.params.length ? `, ${prog.params.length} input` : ''}${warn}`);
+      const S = r?.strategy, f2 = v => isFinite(v) ? (+v).toFixed(2) : '—';
+      const strat = S ? `<br>📈 Strategi: laba bersih ${f2(S.net)} (${f2(S.netPct)}%), ${S.trades} transaksi, menang ${f2(S.winRate)}%, profit factor ${f2(S.pf)}, drawdown maks ${f2(S.maxDD)}` : '';
+      const pend = r?.pending?.length ? `<br><span class="w">⏳ Memuat data ${r.pending.map(esc).join(', ')} — hasil diperbarui otomatis</span>` : '';
+      setConsole('ok', `✓ Kompilasi berhasil — “${esc(prog.meta.title)}” (${prog.meta.overlay ? 'di chart utama' : 'pane terpisah'}${parts.length ? ', ' + parts.join(', ') : ''})${prog.params.length ? `, ${prog.params.length} input` : ''}${warn}${strat}${pend}`);
       return prog;
     } catch (e) {
       const line = e instanceof PineError ? e.line : 0;
@@ -255,5 +259,7 @@ plotshape(jual, "Jual", style=shape.triangledown, location=location.abovebar, co
 const HELP = `<b>Yang didukung</b> (subset Pine Script v5/v6):<br>
 indicator(), input.* (otomatis jadi pengaturan), var, :=, if / else, for, for…in, while, switch, fungsi &amp; <code>method</code> sendiri, <code>type</code> (UDT) + <code>.new()</code>, tuple, riwayat <code>close[1]</code>,
 array.*, line / box / label (+ setter), time() + sesi, timeframe.change, math.*, ta.* (sma, ema, rsi, macd, bb, atr, pivothigh/low, supertrend, …), color.*, str.*,
-plot, hline, fill, bgcolor, plotshape, plotchar.<br>
-<b>Belum didukung:</b> strategy.*, request.security, matrix / map, table, polyline.`;
+plot, hline, fill, bgcolor, plotshape, plotchar, plotarrow, plotcandle, plotbar, barcolor.<br>
+<b>Juga:</b> strategy() + strategy.entry/order/exit/close/cancel (backtest, ringkasan di chart), request.security / security_lower_tf (timeframe lain &amp; simbol lain),
+table, map, matrix, linefill, polyline, chart.point, enum + input.enum, sintaks v4 (study, security, rsi(), tickerid …).<br>
+<b>Belum didukung:</b> import library, request.financial/economic/dividends, ticker.renko/kagi.`;

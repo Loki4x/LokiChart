@@ -148,7 +148,7 @@ export class Chart {
     if (hit && hit.slow && hit.base === base && Date.now() - hit.at < 3000) { clearTimeout(this._slowT); this._slowT = setTimeout(() => this.invalidate?.(), 3100); return hit.r; }
     let r = null;
     const t0 = performance.now();
-    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: 10 ** -this.digits, symbol: this.symbol, fg: this.theme.text, bg: this.cs?.bg || this.theme.bg }); } catch (e) { console.warn(e); }
+    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: 10 ** -this.digits, symbol: this.symbol, broker: this.broker, fg: this.theme.text, bg: this.cs?.bg || this.theme.bg }); } catch (e) { console.warn(e); }
     const slow = performance.now() - t0 > 60;
     if (r && st.lw) for (const ln of r.lines || []) ln.width = st.lw * (ln.width && ln.width < 1.5 ? 0.75 : 1);
     this._cache.set(st.id, { key, r, base, slow, at: Date.now() });
@@ -284,6 +284,7 @@ export class Chart {
       if (st.type === 'structure' || st.type === 'pivots') continue;
       const r = this.studyResult(st);
       for (const ln of r?.lines || []) for (let i = a; i <= b; i++) { const v = ln.v[i]; if (v != null) { if (v > hi) hi = v; if (v < lo) lo = v; } }
+      for (const pc of r?.candles || []) for (let i = a; i <= b; i++) { if (pc.h[i] != null) { if (pc.h[i] > hi) hi = pc.h[i]; if (pc.l[i] < lo) lo = pc.l[i]; } }
     }
     if (!isFinite(lo)) return;
     const rng = (hi - lo) || hi * 0.001 || 1;
@@ -856,6 +857,8 @@ export class Chart {
     }
 
     // seri harga (saat memilih titik replay, bar setelah garis dibuat pudar)
+    this._barCols = null;
+    for (const st of mainSt) { const r = this.studyResult(st); if (r?.barColors) { this._barCols = this._barCols || []; r.barColors.forEach((c, k) => { if (c) this._barCols[k] = c; }); } }
     const cur0 = this.cursor;
     const fadeFrom = this.tool === 'replay' && this.replaySel != null ? this.replaySel + 1 : null;
     const drawSer = () => {
@@ -1114,14 +1117,14 @@ export class Chart {
       return;
     }
     for (const hs of r.hist || []) {
-      const z = py(0), bw = Math.max(1, sp * 0.6);
+      const z = py(hs.base || 0), bw = Math.max(1, sp * (hs.cols ? 0.8 : 0.6));
       for (let i = from; i <= to; i++) { const v = hs.v[i]; if (v == null) continue; ctx.fillStyle = hs.colors[i]; const y = py(v); ctx.fillRect(this.ix(i) - bw / 2, Math.min(y, z), bw, Math.max(1, Math.abs(y - z))); }
     }
     for (const ln of r.lines || []) {
       if (ln.colors || ln.dots || ln.step) { this._drawLineX(ln, from, to, py); continue; }
       ctx.strokeStyle = ln.color; ctx.lineWidth = ln.width || 1.5; ctx.setLineDash(ln.dash || []);
       ctx.beginPath(); let st = false;
-      for (let i = from; i <= to; i++) { const v = ln.v[i]; if (v == null) { st = false; continue; } const X = this.ix(i), Y = py(v); st ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); st = true; }
+      for (let i = from; i <= to; i++) { const v = ln.v[i]; if (v == null) { if (!ln.bridge) st = false; continue; } const X = this.ix(i), Y = py(v); st ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); st = true; }
       ctx.stroke(); ctx.setLineDash([]);
     }
     for (const sg of r.segs || []) {
@@ -1135,17 +1138,91 @@ export class Chart {
         else { ctx.textAlign = 'right'; ctx.fillText(sg.label, Math.min(x1, this.plot.w) - 2, y - 1); }
       }
     }
+    for (const pc of r.candles || []) this._drawPineCandles(pc, from, to, py);
     if (r.objs) this._drawObjs(r.objs, from, to, py, false);
     for (const m of r.marks || []) {
       if (m.i < from || m.i > to) continue;
-      const x = this.ix(m.i), y = py(m.p) + (m.pos === 'above' ? -8 : 8);
-      ctx.font = m.small ? '9px system-ui' : 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = m.pos === 'above' ? 'bottom' : 'top';
+      const x = this.ix(m.i), y = py(m.p) + (m.pos === 'above' ? -8 : m.pos === 'abs' ? 0 : 8);
+      ctx.font = m.small ? `${m.fs || 9}px system-ui` : 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = m.pos === 'above' ? 'bottom' : m.pos === 'abs' ? 'middle' : 'top';
       if (!m.small) {
         const tw = ctx.measureText(m.text).width + 8, by = m.pos === 'above' ? y - 15 : y;
         ctx.fillStyle = m.color; roundRect(ctx, x - tw / 2, by, tw, 15, 3); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.fillText(m.text, x, m.pos === 'above' ? y - 2 : y + 2);
+        ctx.fillStyle = m.tc || '#fff'; ctx.fillText(m.text, x, m.pos === 'above' ? y - 2 : y + 2);
       } else { ctx.fillStyle = m.color; ctx.fillText(m.text, x, y); }
     }
+    const area = this._area || { top: 0, h: this.plot.h };
+    for (const t of r.tables || []) this._drawTable(t, area);
+    if (r.strategy) this._drawStrat(r.strategy, area);
+  }
+  _drawPineCandles(pc, from, to, py) {
+    const { ctx } = this, bw = Math.max(1, Math.floor(this.spacing * 0.7));
+    for (let i = from; i <= to; i++) {
+      const o = pc.o[i]; if (o == null || !pc.col[i]) continue;
+      const x = Math.round(this.ix(i)), yo = py(o), yc = py(pc.c[i]), yh = py(pc.h[i]), yl = py(pc.l[i]);
+      ctx.lineWidth = 1;
+      if (pc.bar) {
+        ctx.strokeStyle = pc.col[i]; ctx.beginPath(); ctx.moveTo(x + .5, yh); ctx.lineTo(x + .5, yl);
+        ctx.moveTo(x - bw / 2, Math.round(yo) + .5); ctx.lineTo(x + .5, Math.round(yo) + .5); ctx.moveTo(x + .5, Math.round(yc) + .5); ctx.lineTo(x + bw / 2 + 1, Math.round(yc) + .5); ctx.stroke(); continue;
+      }
+      if (pc.wick[i]) { ctx.strokeStyle = pc.wick[i]; ctx.beginPath(); ctx.moveTo(x + .5, yh); ctx.lineTo(x + .5, yl); ctx.stroke(); }
+      const top = Math.round(Math.min(yo, yc)), hg = Math.max(1, Math.round(Math.abs(yc - yo))), x0 = x - Math.floor(bw / 2);
+      ctx.fillStyle = pc.col[i]; ctx.fillRect(x0, top, bw, hg);
+      if (pc.border[i] && bw > 2) { ctx.strokeStyle = pc.border[i]; ctx.strokeRect(x0 + .5, top + .5, bw - 1, Math.max(0, hg - 1)); }
+    }
+  }
+  // tabel Pine (posisi tetap di layar)
+  _drawTable(t, area) {
+    const { ctx } = this, W = this.plot.w, FS = { tiny: 8, small: 10, normal: 12, auto: 11, large: 15, huge: 20 }, pad = 4;
+    const cell = new Map(t.cells.map(c => [`${c.c},${c.r}`, c]));
+    const cw = new Array(t.cols).fill(0), rh = new Array(t.rows).fill(0);
+    const fsOf = c => FS[c.size] || (+c.size > 0 ? +c.size : 12);
+    for (const c of t.cells) {
+      if (c.c >= t.cols || c.r >= t.rows) continue;
+      ctx.font = `${fsOf(c)}px system-ui`;
+      const L = String(c.text).split('\n'), tw = Math.max(0, ...L.map(x => ctx.measureText(x).width)) + pad * 2, th = L.length * (fsOf(c) + 3) + pad * 2 - 2;
+      cw[c.c] = Math.max(cw[c.c], c.w ? c.w / 100 * W : tw); rh[c.r] = Math.max(rh[c.r], c.h ? c.h / 100 * area.h : th);
+    }
+    const used = (arr, k) => arr.some((v, j) => v > 0 && j >= k);
+    const colW = cw.map((v, k) => v || (used(cw, k) ? 0 : 0)), rowH = rh.map(v => v);
+    const TW = colW.reduce((a, b) => a + b, 0), TH = rowH.reduce((a, b) => a + b, 0); if (!TW || !TH) return;
+    const m = 8, pos = t.pos;
+    const x = /left/.test(pos) ? m : /right/.test(pos) ? W - TW - m : (W - TW) / 2;
+    const y = /^top/.test(pos) ? area.top + m + (area.top ? 14 : 30) : /^bottom/.test(pos) ? area.top + area.h - TH - m : area.top + (area.h - TH) / 2;
+    if (t.bg) { ctx.fillStyle = t.bg; ctx.fillRect(x, y, TW, TH); }
+    const merged = new Map(); // sel induk → [c1, r1]
+    const hidden = new Set();
+    for (const [c0, r0, c1, r1] of t.merges || []) { merged.set(`${c0},${r0}`, [c1, r1]); for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) if (c !== c0 || r !== r0) hidden.add(`${c},${r}`); }
+    let yy = y;
+    for (let r = 0; r < t.rows; r++) {
+      let xx = x;
+      for (let c = 0; c < t.cols; c++) {
+        const k = `${c},${r}`, ce = cell.get(k);
+        if (ce && !hidden.has(k)) {
+          const mg = merged.get(k); let w = colW[c], h = rowH[r];
+          if (mg) { w = colW.slice(c, mg[0] + 1).reduce((a, b) => a + b, 0); h = rowH.slice(r, mg[1] + 1).reduce((a, b) => a + b, 0); }
+          if (ce.bg) { ctx.fillStyle = ce.bg; ctx.fillRect(xx, yy, w, h); }
+          if (t.border && t.bw > 0) { ctx.strokeStyle = t.border; ctx.lineWidth = t.bw; ctx.strokeRect(xx + .5, yy + .5, w, h); }
+          if (ce.text && ce.tc) {
+            const fs = fsOf(ce); ctx.font = `${fs}px system-ui`; ctx.fillStyle = ce.tc;
+            ctx.textAlign = ce.ha === 'left' ? 'left' : ce.ha === 'right' ? 'right' : 'center'; ctx.textBaseline = 'middle';
+            const tx = ce.ha === 'left' ? xx + pad : ce.ha === 'right' ? xx + w - pad : xx + w / 2;
+            const L = String(ce.text).split('\n'), lh = fs + 3, cy = ce.va === 'top' ? yy + pad + lh * L.length / 2 : ce.va === 'bottom' ? yy + h - pad - lh * L.length / 2 : yy + h / 2;
+            L.forEach((s2, j) => ctx.fillText(s2, tx, cy + (j - (L.length - 1) / 2) * lh));
+          }
+        }
+        xx += colW[c];
+      }
+      yy += rowH[r];
+    }
+    if (t.frame && t.fw > 0) { ctx.strokeStyle = t.frame; ctx.lineWidth = t.fw; ctx.strokeRect(x + .5, y + .5, TW, TH); }
+  }
+  _drawStrat(s, area) {
+    const { ctx } = this, f2 = v => isFinite(v) ? (+v).toFixed(2) : '—';
+    const txt = `Laba bersih ${s.net >= 0 ? '+' : ''}${f2(s.net)} (${f2(s.netPct)}%) · Transaksi ${s.trades} · Menang ${f2(s.winRate)}% · PF ${f2(s.pf)} · DD ${f2(s.maxDD)}${s.pos ? ` · Posisi ${+s.pos.toFixed(4)}` : ''}`;
+    ctx.font = '11px system-ui'; const tw = ctx.measureText(txt).width + 14, y = area.top + area.h - 30;
+    ctx.fillStyle = this.theme === THEMES.dark ? 'rgba(30,34,45,.9)' : 'rgba(255,255,255,.92)'; roundRect(ctx, 8, y, tw, 22, 4); ctx.fill();
+    ctx.strokeStyle = s.net >= 0 ? '#089981' : '#f23645'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = s.net >= 0 ? '#089981' : '#f23645'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 15, y + 11);
   }
 
   // objek gambar dari skrip Pine: box (belakang), line & label (depan)
@@ -1154,6 +1231,13 @@ export class Chart {
     const FS = { tiny: 9, small: 10, normal: 12, auto: 10, large: 15, huge: 20 };
     const dash = st => /dot/.test(st) ? [2, 3] : /dash/.test(st) ? [6, 4] : [];
     if (back) {
+      for (const f of o.fills || []) {
+        const seg = l => { let X1 = this.ix(l.x1), Y1 = py(l.y1), X2 = this.ix(l.x2), Y2 = py(l.y2); const k = X2 !== X1 ? (Y2 - Y1) / (X2 - X1) : 0;
+          if ((l.ext === 'right' || l.ext === 'both') && X2 !== X1) { const xr = X2 >= X1 ? W : 0; Y2 = Y1 + k * (xr - X1); X2 = xr; }
+          if ((l.ext === 'left' || l.ext === 'both') && X2 !== X1) { const xl = X2 >= X1 ? 0 : W; Y1 = Y1 + k * (xl - X1); X1 = xl; } return [X1, Y1, X2, Y2]; };
+        const [a1, b1, a2, b2] = seg(f.a), [c1, d1, c2, d2] = seg(f.b);
+        ctx.fillStyle = f.color; ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b2); ctx.lineTo(c2, d2); ctx.lineTo(c1, d1); ctx.closePath(); ctx.fill();
+      }
       for (const b of o.boxes) {
         const e = b.ext || 'none', xa = Math.min(b.x1, b.x2), xb = Math.max(b.x1, b.x2);
         if ((xb < from - 1 && e !== 'right' && e !== 'both') || (xa > to + 1 && e !== 'left' && e !== 'both')) continue;
@@ -1162,7 +1246,7 @@ export class Chart {
         if (b.bg) { ctx.fillStyle = b.bg; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
         if (b.border && b.bw > 0) { ctx.strokeStyle = b.border; ctx.lineWidth = b.bw; ctx.setLineDash(dash(b.bs)); ctx.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0); ctx.setLineDash([]); }
         if (b.text && b.tc) {
-          const fs = FS[b.ts] || 10; ctx.font = `${fs}px system-ui`; ctx.fillStyle = b.tc;
+          const fs = FS[b.ts] || (+b.ts > 0 ? +b.ts : 10); ctx.font = `${fs}px system-ui`; ctx.fillStyle = b.tc;
           ctx.textAlign = b.ha === 'left' ? 'left' : b.ha === 'right' ? 'right' : 'center';
           ctx.textBaseline = b.va === 'top' ? 'top' : b.va === 'bottom' ? 'bottom' : 'middle';
           const tx = b.ha === 'left' ? x0 + 3 : b.ha === 'right' ? x1 - 3 : (Math.max(x0, 0) + Math.min(x1, W)) / 2;
@@ -1187,10 +1271,25 @@ export class Chart {
       if (/arrow_right|arrow_both/.test(l.style)) head(X2, Y2, X1, Y1);
       if (/arrow_left|arrow_both/.test(l.style)) head(X1, Y1, X2, Y2);
     }
+    for (const pl of o.polys || []) {
+      const P = pl.pts.map(q => [this.ix(q.x), py(q.y)]);
+      ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
+      if (pl.curved && P.length > 2) {
+        for (let k = 1; k < P.length - 1; k++) { const mx = (P[k][0] + P[k + 1][0]) / 2, my = (P[k][1] + P[k + 1][1]) / 2; ctx.quadraticCurveTo(P[k][0], P[k][1], mx, my); }
+        ctx.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
+      } else for (let k = 1; k < P.length; k++) ctx.lineTo(P[k][0], P[k][1]);
+      if (pl.closed) ctx.closePath();
+      if (pl.fill) { ctx.fillStyle = pl.fill; ctx.fill(); }
+      if (pl.color) { ctx.strokeStyle = pl.color; ctx.lineWidth = pl.width || 1; ctx.setLineDash(dash(pl.style)); ctx.stroke(); ctx.setLineDash([]); }
+      if (pl.color && /arrow/.test(pl.style) && P.length > 1) {
+        const [ax, ay] = P[P.length - 1], [bx, by] = P[P.length - 2], a = Math.atan2(ay - by, ax - bx);
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax - 7 * Math.cos(a - .45), ay - 7 * Math.sin(a - .45)); ctx.lineTo(ax - 7 * Math.cos(a + .45), ay - 7 * Math.sin(a + .45)); ctx.closePath(); ctx.fillStyle = pl.color; ctx.fill();
+      }
+    }
     const SHAPES = { style_triangleup: '▲', style_triangledown: '▼', style_arrowup: '⬆', style_arrowdown: '⬇', style_circle: '●', style_square: '■', style_diamond: '◆', style_cross: '✚', style_xcross: '✕', style_flag: '⚑' };
     for (const lb of o.labels) {
       if (lb.x < from - 2 || lb.x > to + 30) continue;
-      const x = this.ix(lb.x), y = py(lb.y), st = lb.style, fs = FS[lb.size] || 12;
+      const x = this.ix(lb.x), y = py(lb.y), st = lb.style, fs = FS[lb.size] || (+lb.size > 0 ? +lb.size : 12);
       if (SHAPES[st]) {
         ctx.font = `${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = lb.color || lb.tc || this.theme.axisText;
         ctx.fillText(SHAPES[st], x, y);
@@ -1230,9 +1329,10 @@ export class Chart {
       const col = (ln.colors && ln.colors[i]) || ln.color; if (!col) continue;
       const X = this.ix(i), Y = py(v);
       if (ln.dots) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X, Y, Math.max(1.5, w), 0, Math.PI * 2); ctx.fill(); continue; }
-      const p = ln.v[i - 1]; if (p == null || i === from) continue;
+      let j = i - 1; if (ln.bridge) while (j > 0 && j >= from - 50 && ln.v[j] == null) j--;
+      const p = ln.v[j]; if (p == null || i === from) continue;
       ctx.strokeStyle = col; ctx.beginPath();
-      const X0 = this.ix(i - 1), Y0 = py(p);
+      const X0 = this.ix(j), Y0 = py(p);
       ctx.moveTo(X0, Y0);
       if (ln.step) { ctx.lineTo(X, Y0); }
       ctx.lineTo(X, Y); ctx.stroke();
@@ -1293,7 +1393,8 @@ export class Chart {
     else {
       const acc = v => { if (v != null && isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
       for (const ln of r.lines || []) for (let i = from; i <= to; i++) acc(ln.v[i]);
-      for (const hs of r.hist || []) for (let i = from; i <= to; i++) acc(hs.v[i]);
+      for (const hs of r.hist || []) { for (let i = from; i <= to; i++) acc(hs.v[i]); if (hs.base) acc(hs.base); }
+      for (const pc of r.candles || []) for (let i = from; i <= to; i++) { acc(pc.h[i]); acc(pc.l[i]); }
       for (const lv of r.levels || []) acc(lv.p);
       if (!isFinite(lo)) { lo = 0; hi = 1; }
       const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
@@ -1311,7 +1412,9 @@ export class Chart {
     this._bgTop = pn.top; this._bgH = pn.h;
     this._drawResult(r, from, to, map, { back: true });
     this._bgTop = this._bgH = 0;
+    this._area = { top: pn.top, h: pn.h };
     this._drawResult(r, from, to, map, { back: false });
+    this._area = null;
     ctx.restore();
     this._legend(pn.st, 10, pn.top + 12, r);
     pn.r = r;
@@ -1346,7 +1449,8 @@ export class Chart {
     for (let i = from; i <= to; i++) {
       const c = s[i];
       const up = cs.prevClose && i > 0 ? c.c >= s[i - 1].c : c.c >= c.o;
-      const body = up ? cs.upColor : cs.downColor, border = up ? cs.upBorder : cs.downBorder, wick = up ? cs.upWick : cs.downWick;
+      const bc = this._barCols?.[i];
+      const body = bc || (up ? cs.upColor : cs.downColor), border = bc || (up ? cs.upBorder : cs.downBorder), wick = bc || (up ? cs.upWick : cs.downWick);
       const x = Math.round(this.ix(i));
       const yo = this.py(c.o), yc = this.py(c.c), yh = this.py(c.h), yl = this.py(c.l);
       ctx.lineWidth = 1;

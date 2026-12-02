@@ -78,7 +78,7 @@ export function initStudyUI(ctx) {
   }
   function render() {
     const s = dstudy(), def = INDICATORS[s.type];
-    const inputs = def.params.filter(p => p.type !== 'color'), colors = def.params.filter(p => p.type === 'color');
+    const inputs = def.params.filter(p => p.type !== 'color' && !p.dyn), colors = def.params.filter(p => p.type === 'color');
     let body = '';
     const grouped = list => { let g; return list.map(p => { const h = p.group && p.group !== g ? `<div class="fsec">${esc(p.group.toUpperCase())}</div>` : ''; g = p.group || g; return h + field(p, s.params[p.key]); }).join(''); };
     if (tab === 'input') body = inputs.length ? (inputs[0].group ? '' : `<div class="fsec">INPUT</div>`) + grouped(inputs) : '<p class="note">Indikator ini tidak memiliki input.</p>';
