@@ -79,7 +79,7 @@ LokiChart menjalankan *subset* Pine Script v5/v6 dengan penerjemah sendiri (`pub
   beberapa perintah dalam satu baris (`a := 1, b := 2`), `array.*`, `line/box/label` (+ semua setter/getter, `xloc.bar_time`),
   `time(tf, sesi, zona)`, `timeframe.change`, `na/nz`, `math.*`, `ta.*` (sma, ema, rma, wma, hma, vwma, rsi, macd, bb, atr, stdev, highest, lowest,
   change, crossover/crossunder, pivothigh/low, stoch, cci, mfi, vwap, dmi, supertrend, linreg, valuewhen, barssince, …), `color.*`, `str.*`,
-  `plot`, `hline`, `fill`, `bgcolor`, `plotshape`, `plotchar`. Contoh yang sudah diuji: *ICT Killzones Toolkit [LuxAlgo]*.
+  `plot`, `hline`, `fill`, `bgcolor`, `plotshape`, `plotchar`. `chart.fg_color/bg_color`. Contoh yang sudah diuji: *ICT Killzones Toolkit* dan *Volumetric Order Flow Structure* [LuxAlgo].
 - Belum didukung: `strategy.*`, `request.security`, `matrix/map`, `table`, `polyline`. Error ditampilkan dengan nomor baris.
 - Skrip disimpan di perangkat, dan bila login (mode cloud) juga di tabel `user_scripts` sehingga tersinkron antar perangkat.
 

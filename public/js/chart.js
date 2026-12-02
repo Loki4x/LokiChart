@@ -140,15 +140,15 @@ export class Chart {
     const c = this.candles, last = c[c.length - 1];
     if (!last) return null;
     const def = INDICATORS[st.type]; if (!def) return null;
-    const key = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${st.lw || ''}|${c.length}|${c[0].t}|${last.t}|${last.c}|${last.h}|${last.l}|${this.tfMs}`;
+    const key = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${st.lw || ''}|${c.length}|${c[0].t}|${last.t}|${last.c}|${last.h}|${last.l}|${this.tfMs}|${this.theme.bg}`;
     const hit = this._cache.get(st.id);
     if (hit && hit.key === key) return hit.r;
     // skrip berat: saat hanya candle terakhir yang bergerak, hitung ulang paling sering tiap 3 detik
-    const base = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${c.length}|${c[0].t}|${last.t}|${this.tfMs}`;
+    const base = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${c.length}|${c[0].t}|${last.t}|${this.tfMs}|${this.theme.bg}`;
     if (hit && hit.slow && hit.base === base && Date.now() - hit.at < 3000) { clearTimeout(this._slowT); this._slowT = setTimeout(() => this.invalidate?.(), 3100); return hit.r; }
     let r = null;
     const t0 = performance.now();
-    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: 10 ** -this.digits, symbol: this.symbol }); } catch (e) { console.warn(e); }
+    try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: 10 ** -this.digits, symbol: this.symbol, fg: this.theme.text, bg: this.cs?.bg || this.theme.bg }); } catch (e) { console.warn(e); }
     const slow = performance.now() - t0 > 60;
     if (r && st.lw) for (const ln of r.lines || []) ln.width = st.lw * (ln.width && ln.width < 1.5 ? 0.75 : 1);
     this._cache.set(st.id, { key, r, base, slow, at: Date.now() });

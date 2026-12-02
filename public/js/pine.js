@@ -519,6 +519,10 @@ export function run(prog, candles, params = {}, ctx = {}) {
     'box.all': () => ({ _k: 'array', a: objs.box.filter(o => !o.del) }), 'line.all': () => ({ _k: 'array', a: objs.line.filter(o => !o.del) }), 'label.all': () => ({ _k: 'array', a: objs.label.filter(o => !o.del) }),
   };
   for (const [k, h] of Object.entries(COLORS)) CONST['color.' + k] = C(h);
+  const asCol = (v, d) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? hexColor(v) : C(d);
+  CONST['chart.fg_color'] = asCol(ctx.fg, '#131722'); CONST['chart.bg_color'] = asCol(ctx.bg, '#ffffff');
+  CONST['chart.left_visible_bar_time'] = n ? candles[0].t : NaN; CONST['chart.right_visible_bar_time'] = n ? candles[n - 1].t : NaN;
+  CONST['chart.is_standard'] = true; CONST['chart.is_heikinashi'] = false;
   for (const k of ['style_line', 'style_linebr', 'style_stepline', 'style_histogram', 'style_columns', 'style_circles', 'style_cross', 'style_area', 'style_areabr', 'style_stepline_diamond']) CONST['plot.' + k] = k.slice(6);
   for (const k of ['style_solid', 'style_dashed', 'style_dotted']) CONST['hline.' + k] = k.slice(6);
   for (const k of ['abovebar', 'belowbar', 'top', 'bottom', 'absolute']) CONST['location.' + k] = k;
