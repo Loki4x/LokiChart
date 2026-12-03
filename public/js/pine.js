@@ -433,8 +433,14 @@ function scanMeta(ast, enums = {}) {
     if (e.k === 'call' && e.f === 'color.new') { const c = constVal(e.args[0]), t = constVal(e.args[1]); return isColor(c) && typeof t === 'number' ? { ...c, a: 1 - t / 100 } : undefined; }
     if (e.k === 'call' && e.f === 'color.rgb') { const v = e.args.map(constVal); return v.slice(0, 3).every(x => typeof x === 'number') ? { r: v[0], g: v[1], b: v[2], a: 1 - (v[3] ?? 0) / 100 } : undefined; }
     if (e.k === 'tuple') return e.items.map(constVal);
+    if (e.k === 'id' && Object.hasOwn(consts, e.v)) return consts[e.v];
     return undefined;
   };
+  // konstanta tingkat atas (mis. "var default_transparency = 60") yang tidak pernah diubah
+  const consts = {}, reassigned = new Set();
+  const scanAssign = n => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(scanAssign); if (n.k === 'assign' && typeof n.n === 'string') reassigned.add(n.n); for (const k in n) if (k !== 'k') scanAssign(n[k]); };
+  scanAssign(ast);
+  for (const st of ast) if (st.k === 'decl' && typeof st.n === 'string' && st.e && !reassigned.has(st.n) && !(st.e.k === 'call' && isInputFn(st.e.f))) { const v = constVal(st.e); if (v !== undefined) consts[st.n] = v; }
   const visit = n => {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) return n.forEach(visit);
@@ -798,15 +804,20 @@ export function run(prog, candles, params = {}, ctx = {}) {
   }
 
   // ---- fungsi & method buatan sendiri
+  const fnSlots = new Map();
   function callUser(fd, vals, e) {
     const savedPath = path;
     path = path + '/' + e.id;
     fd._locals ||= [...new Set([...fd.params.map(p => p.n), ...collectDecls(fd.body)])];
-    const saved = fd._locals.map(nm => [nm, vars.get(nm)]);
-    for (const nm of fd._locals) { const key = '§' + path + '/' + nm; let sv = vars.get(key); if (!sv) { sv = { hist: [] }; vars.set(key, sv); } vars.set(nm, sv); }
-    fd.params.forEach((p, k) => { vars.get(p.n).hist[i] = vals[k]; });
+    const L = fd._locals;
+    let byPath = fnSlots.get(fd); if (!byPath) { byPath = new Map(); fnSlots.set(fd, byPath); }
+    let svs = byPath.get(path);
+    if (!svs) { svs = L.map(nm => { const key = '§' + path + '/' + nm; let sv = vars.get(key); if (!sv) { sv = { hist: [] }; vars.set(key, sv); } return sv; }); byPath.set(path, svs); }
+    const saved = new Array(L.length);
+    for (let k = 0; k < L.length; k++) { saved[k] = vars.get(L[k]); vars.set(L[k], svs[k]); }
+    for (let k = 0; k < fd.params.length; k++) svs[k].hist[i] = vals[k];
     try { return execBody(fd.body); }
-    finally { path = savedPath; for (const [nm, v] of saved) v ? vars.set(nm, v) : vars.delete(nm); }
+    finally { path = savedPath; for (let k = 0; k < L.length; k++) saved[k] ? vars.set(L[k], saved[k]) : vars.delete(L[k]); }
   }
   const userArgs = (fd, e, pre = []) => fd.params.map((p, k) => {
     if (k < pre.length) return pre[k];
@@ -1087,9 +1098,10 @@ export function run(prog, candles, params = {}, ctx = {}) {
     const N = (name, k, def) => e.named[name] !== undefined ? evalNode(e.named[name]) : k >= 0 && e.args[k] !== undefined ? evalNode(e.args[k]) : def;
     if (fns.has(f)) { const fd = fns.get(f); return callUser(fd, userArgs(fd, e), e); }
     // obj.method(...) / Tipe.new(...)
-    const dot = f.lastIndexOf('.');
+    if (e._f !== f) { e._f = f; const d = f.lastIndexOf('.'); e._dot = d; if (d > 0) { e._base = f.slice(0, d); e._m = f.slice(d + 1); e._b0 = f.slice(0, f.indexOf('.')); } }
+    const dot = e._dot;
     if (dot > 0) {
-      const base = f.slice(0, dot), m = f.slice(dot + 1), b0 = f.split('.')[0];
+      const base = e._base, m = e._m, b0 = e._b0;
       if (vars.has(b0)) return methodCall(getVar(base, i, line), m, e);
       if (fns.get(m)?.isMethod && !NS_FN.test(b0)) return methodCall(getVar(base, i, line), m, e);
       if (types.has(base)) {

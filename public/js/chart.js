@@ -145,13 +145,14 @@ export class Chart {
     if (hit && hit.key === key) return hit.r;
     // skrip berat: saat hanya candle terakhir yang bergerak, hitung ulang paling sering tiap 3 detik
     const base = `${st.type}|${def.rev || 0}|${JSON.stringify(st.params)}|${c.length}|${c[0].t}|${last.t}|${this.tfMs}|${this.theme.bg}`;
-    if (hit && hit.slow && hit.base === base && Date.now() - hit.at < 3000) { clearTimeout(this._slowT); this._slowT = setTimeout(() => this.invalidate?.(), 3100); return hit.r; }
+    const gap = hit ? Math.max(3000, (hit.dur || 0) * 4) : 3000;
+    if (hit && hit.slow && hit.base === base && Date.now() - hit.at < gap) { clearTimeout(this._slowT); this._slowT = setTimeout(() => this.invalidate?.(), gap + 100); return hit.r; }
     let r = null;
     const t0 = performance.now();
     try { r = def.calc(c, st.params, { tfMs: this.tfMs, tick: 10 ** -this.digits, symbol: this.symbol, broker: this.broker, fg: this.theme.text, bg: this.cs?.bg || this.theme.bg }); } catch (e) { console.warn(e); }
-    const slow = performance.now() - t0 > 60;
+    const dur = performance.now() - t0, slow = dur > 60;
     if (r && st.lw) for (const ln of r.lines || []) ln.width = st.lw * (ln.width && ln.width < 1.5 ? 0.75 : 1);
-    this._cache.set(st.id, { key, r, base, slow, at: Date.now() });
+    this._cache.set(st.id, { key, r, base, slow, dur, at: Date.now() });
     return r;
   }
   _mainStudies() { return this.hideStudies ? [] : this.studies.filter(s => !s.hidden && INDICATORS[s.type]?.pane === 'main' && this.visibleOnTf(s)); }
@@ -1265,6 +1266,7 @@ export class Chart {
       const k = X2 !== X1 ? (Y2 - Y1) / (X2 - X1) : 0;
       if ((e === 'right' || e === 'both') && X2 !== X1) { const xr = X2 >= X1 ? W : 0; Y2 = Y1 + k * (xr - X1); X2 = xr; }
       if ((e === 'left' || e === 'both') && X2 !== X1) { const xl = X2 >= X1 ? 0 : W; Y1 = Y1 + k * (xl - X1); X1 = xl; }
+      if (X2 === X1 && e !== 'none') { const H = this._area?.h ?? this.plot.h, T = this._area?.top ?? 0, up = Y2 < Y1; if (e === 'both' || (e === 'right') === up) Y2 = up ? T : T + H; if (e === 'both' || (e === 'left') === up) Y1 = up ? T + H : T; }
       ctx.strokeStyle = l.color; ctx.lineWidth = l.width || 1; ctx.setLineDash(dash(l.style));
       ctx.beginPath(); ctx.moveTo(X1, Y1); ctx.lineTo(X2, Y2); ctx.stroke(); ctx.setLineDash([]);
       const head = (ax, ay, bx, by) => { const a = Math.atan2(ay - by, ax - bx), s = 7; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax - s * Math.cos(a - .45), ay - s * Math.sin(a - .45)); ctx.lineTo(ax - s * Math.cos(a + .45), ay - s * Math.sin(a + .45)); ctx.closePath(); ctx.fillStyle = l.color; ctx.fill(); };
