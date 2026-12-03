@@ -16,6 +16,8 @@ export WINEARCH=win64
 export WINEDEBUG=-all
 export WINEDLLOVERRIDES="mscoree,mshtml="   # tanpa dialog Wine Mono/Gecko
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+# apt tanpa dialog (needrestart tidak menanyakan/merestart layanan lain di VPS)
+APT="$SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 apt-get -o Dpkg::Options::=--force-confold"
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 
 . /etc/os-release
@@ -23,16 +25,16 @@ case "$ID" in ubuntu|debian) ;; *) echo "Skrip ini untuk Ubuntu/Debian (terdetek
 
 say "1/7 Memasang Wine & Xvfb"
 $SUDO dpkg --add-architecture i386
-$SUDO apt-get update -y
-$SUDO apt-get install -y wget curl ca-certificates xvfb xauth cabextract procps python3
+$APT update -y
+$APT install -y wget curl ca-certificates xvfb xauth cabextract procps python3
 if ! command -v wine >/dev/null; then
   $SUDO mkdir -pm755 /etc/apt/keyrings
   if $SUDO wget -qO /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key && \
      $SUDO wget -qNP /etc/apt/sources.list.d/ "https://dl.winehq.org/wine-builds/$ID/dists/$VERSION_CODENAME/winehq-$VERSION_CODENAME.sources"; then
-    $SUDO apt-get update -y
-    $SUDO apt-get install -y --install-recommends winehq-stable || $SUDO apt-get install -y wine wine64 wine32
+    $APT update -y
+    $APT install -y --install-recommends winehq-stable || $APT install -y wine wine64 wine32
   else
-    $SUDO apt-get install -y wine wine64 wine32
+    $APT install -y wine wine64 wine32
   fi
 fi
 wine --version
