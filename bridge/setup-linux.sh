@@ -60,6 +60,15 @@ wineboot -u >/dev/null 2>&1 || true
 wine reg add "HKCU\\Software\\Wine" /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1 || true
 
 MT5="$WINEPREFIX/drive_c/Program Files/MetaTrader 5/terminal64.exe"
+# Alternatif bila server MetaQuotes diblokir: salin folder MT5 dari PC Windows sebagai ~/lokichart-bridge/mt5.zip
+if [ ! -f "$MT5" ] && [ -f "$DIR/mt5.zip" ]; then
+  say "3/7 Memasang MetaTrader 5 dari $DIR/mt5.zip"
+  $APT install -y unzip
+  T="$DIR/mt5-unzip"; rm -rf "$T"; mkdir -p "$T"; unzip -q "$DIR/mt5.zip" -d "$T"
+  F="$(find "$T" -iname terminal64.exe | head -1)"
+  [ -n "$F" ] || { echo "terminal64.exe tidak ada di mt5.zip"; exit 1; }
+  mkdir -p "$(dirname "$MT5")"; rm -rf "$(dirname "$MT5")"; mv "$(dirname "$F")" "$(dirname "$MT5")"; rm -rf "$T"
+fi
 if [ ! -f "$MT5" ]; then
   say "3/7 Memasang MetaTrader 5 (beberapa menit)"
   # MT5 versi baru butuh Microsoft Edge WebView2
