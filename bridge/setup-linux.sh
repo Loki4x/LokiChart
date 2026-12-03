@@ -23,8 +23,8 @@ dl() { # unduh dengan pesan jelas; coba beberapa alamat
   local out="$1"; shift
   for u in "$@"; do
     echo "Mengunduh $u"
-    if wget --tries=3 --timeout=60 -O "$out" "$u" 2>&1 | tail -2 && [ -s "$out" ]; then return 0; fi
-    if curl -fL --retry 3 -A "Mozilla/5.0" -o "$out" "$u" && [ -s "$out" ]; then return 0; fi
+    if wget --tries=2 --timeout=30 -O "$out" "$u" 2>&1 | tail -2 && [ -s "$out" ]; then return 0; fi
+    if curl -fL --connect-timeout 20 --retry 1 -A "Mozilla/5.0" -o "$out" "$u" && [ -s "$out" ]; then return 0; fi
     echo "  gagal dari alamat ini"
   done
   echo "Tidak bisa mengunduh $(basename "$out"). Periksa koneksi internet VPS."; return 1
