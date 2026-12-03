@@ -24,7 +24,7 @@ dl() { # unduh dengan pesan jelas; coba beberapa alamat
   for u in "$@"; do
     echo "Mengunduh $u"
     if wget --tries=3 --timeout=60 -O "$out" "$u" 2>&1 | tail -2 && [ -s "$out" ]; then return 0; fi
-    curl -fL --retry 3 -A "Mozilla/5.0" -o "$out" "$u" && [ -s "$out" ] && return 0
+    if curl -fL --retry 3 -A "Mozilla/5.0" -o "$out" "$u" && [ -s "$out" ]; then return 0; fi
     echo "  gagal dari alamat ini"
   done
   echo "Tidak bisa mengunduh $(basename "$out"). Periksa koneksi internet VPS."; return 1
