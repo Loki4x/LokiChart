@@ -18,6 +18,17 @@ export WINEDLLOVERRIDES="mscoree,mshtml="   # tanpa dialog Wine Mono/Gecko
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 # apt tanpa dialog (needrestart tidak menanyakan/merestart layanan lain di VPS)
 APT="$SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 apt-get -o Dpkg::Options::=--force-confold"
+trap 'echo; echo "GAGAL di baris $LINENO: $BASH_COMMAND"; echo "Kirim screenshot pesan ini (tanpa password/kunci)."' ERR
+dl() { # unduh dengan pesan jelas; coba beberapa alamat
+  local out="$1"; shift
+  for u in "$@"; do
+    echo "Mengunduh $u"
+    if wget --tries=3 --timeout=60 -O "$out" "$u" 2>&1 | tail -2 && [ -s "$out" ]; then return 0; fi
+    curl -fL --retry 3 -A "Mozilla/5.0" -o "$out" "$u" && [ -s "$out" ] && return 0
+    echo "  gagal dari alamat ini"
+  done
+  echo "Tidak bisa mengunduh $(basename "$out"). Periksa koneksi internet VPS."; return 1
+}
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 
 . /etc/os-release
@@ -51,7 +62,14 @@ wine reg add "HKCU\\Software\\Wine" /v Version /t REG_SZ /d win10 /f >/dev/null 
 MT5="$WINEPREFIX/drive_c/Program Files/MetaTrader 5/terminal64.exe"
 if [ ! -f "$MT5" ]; then
   say "3/7 Memasang MetaTrader 5 (beberapa menit)"
-  wget -qO "$DIR/mt5setup.exe" https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe
+  # MT5 versi baru butuh Microsoft Edge WebView2
+  if dl "$DIR/webview2.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"; then
+    timeout 600 wine "$DIR/webview2.exe" /silent /install >/dev/null 2>&1 || true
+  fi
+  dl "$DIR/mt5setup.exe" \
+    https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe \
+    https://download.terminal.free/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe
+  echo "Menjalankan pemasang MT5 (layar akan diam beberapa menit)…"
   timeout 900 wine "$DIR/mt5setup.exe" /auto >/dev/null 2>&1 || true
   # pemasang langsung membuka terminal — tutup dulu
   for i in $(seq 1 60); do [ -f "$MT5" ] && break; sleep 5; done
@@ -63,7 +81,7 @@ echo "MT5: $MT5"
 PY='C:\Program Files\Python311\python.exe'
 if [ ! -f "$WINEPREFIX/drive_c/Program Files/Python311/python.exe" ]; then
   say "4/7 Memasang Python $PYVER (Windows) di Wine"
-  wget -qO "$DIR/python.exe" "https://www.python.org/ftp/python/$PYVER/python-$PYVER-amd64.exe"
+  dl "$DIR/python.exe" "https://www.python.org/ftp/python/$PYVER/python-$PYVER-amd64.exe"
   wine "$DIR/python.exe" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0 Include_doc=0 Include_tcltk=0 >/dev/null 2>&1 || true
   wineserver -w || true
 fi
@@ -74,7 +92,7 @@ wine "$PY" -m pip install --upgrade pip >/dev/null 2>&1 || true
 wine "$PY" -m pip install MetaTrader5
 
 say "6/7 Mengunduh bridge & mengisi akun MT5"
-if [ -f "$(dirname "$0")/lokichart_bridge.py" ]; then cp "$(dirname "$0")/lokichart_bridge.py" "$DIR/"; else wget -qO "$DIR/lokichart_bridge.py" "$RAW/lokichart_bridge.py"; fi
+if [ -f "$(dirname "$0")/lokichart_bridge.py" ]; then cp "$(dirname "$0")/lokichart_bridge.py" "$DIR/"; else dl "$DIR/lokichart_bridge.py" "$RAW/lokichart_bridge.py"; fi
 if [ ! -f "$DIR/bridge_config.json" ] || ! grep -q '"login": "[0-9]' "$DIR/bridge_config.json"; then
   echo "Isi data akun MT5 (mis. akun demo OANDA). Disimpan HANYA di VPS ini: $DIR/bridge_config.json"
   read -rp  "  Nomor login MT5      : " LOGIN
