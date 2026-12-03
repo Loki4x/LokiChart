@@ -919,7 +919,7 @@ export function run(prog, candles, params = {}, ctx = {}) {
     if (f === 'label.new') {
       const o = P(LABEL_ARGS, a, nm);
       return mkObj('label', { x: num(o.x), y: num(o.y), text: o.text == null || na(o.text) ? '' : String(o.text), xloc: o.xloc || 'bar_index', yloc: o.yloc || 'price', color: colOr(o.color, '#2962ff'),
-        style: o.style || 'style_label_down', textcolor: colOr(o.textcolor, null), size: o.size || 'normal', textalign: o.textalign || 'center' });
+        style: o.style || 'style_label_down', textcolor: colOr(o.textcolor, null), size: o.size || 'normal', textalign: o.textalign || 'center', tooltip: o.tooltip == null || na(o.tooltip) ? '' : String(o.tooltip) });
     }
     if (kind === 'array' && m.startsWith('new')) {
       const size = Math.max(0, Math.trunc(num(a[0] ?? nm.size ?? 0)) || 0), init = a[1] ?? nm.initial_value;
@@ -978,7 +978,8 @@ export function run(prog, candles, params = {}, ctx = {}) {
         case 'set_style': o.style = v; return NaN; case 'set_size': o.size = v; return NaN; case 'set_textalign': o.textalign = v; return NaN;
         case 'set_yloc': o.yloc = v; return NaN; case 'set_xloc': o.x = num(v); o.xloc = w; return NaN;
         case 'set_point': if (isPt(v)) { [o.x] = ptX(v, o.xloc); o.y = num(v.f.price); } return NaN;
-        case 'set_tooltip': case 'set_text_font_family': return NaN;
+        case 'set_tooltip': o.tooltip = v == null || na(v) ? '' : String(v); return NaN;
+        case 'set_text_font_family': return NaN;
         case 'get_x': return o.x; case 'get_y': return o.y; case 'get_text': return o.text;
       }
     }
@@ -995,12 +996,12 @@ export function run(prog, candles, params = {}, ctx = {}) {
         const q = P(['table_id', 'column', 'row', 'text', 'width', 'height', 'text_color', 'text_halign', 'text_valign', 'text_size', 'bgcolor', 'tooltip', 'text_font_family'], a, nm);
         const c = Math.trunc(num(q.column)), r = Math.trunc(num(q.row));
         if (!(c >= 0 && c < o.cols && r >= 0 && r < o.rows)) throw new PineError(`table.cell: kolom/baris (${c}, ${r}) di luar ukuran tabel ${o.cols}×${o.rows}`, line);
-        o.cells.set(`${c},${r}`, { text: q.text == null || na(q.text) ? '' : String(q.text), tc: colOr(q.text_color, '#000000'), bg: colOr(q.bgcolor, null), ha: q.text_halign || 'center', va: q.text_valign || 'center', size: q.text_size || 'normal', w: num(q.width ?? 0) || 0, h: num(q.height ?? 0) || 0 });
+        o.cells.set(`${c},${r}`, { text: q.text == null || na(q.text) ? '' : String(q.text), tc: colOr(q.text_color, '#000000'), bg: colOr(q.bgcolor, null), ha: q.text_halign || 'center', va: q.text_valign || 'center', size: q.text_size || 'normal', w: num(q.width ?? 0) || 0, h: num(q.height ?? 0) || 0, tip: q.tooltip == null || na(q.tooltip) ? '' : String(q.tooltip) });
         return NaN;
       }
       if (m.startsWith('cell_set_')) {
         const x = cell(v, w), val = a[3], prop = m.slice(9);
-        const map = { text: ['text', val == null || na(val) ? '' : String(val)], bgcolor: ['bg', colOr(val, null)], text_color: ['tc', colOr(val, null)], text_size: ['size', val], text_halign: ['ha', val], text_valign: ['va', val], width: ['w', num(val)], height: ['h', num(val)] }[prop];
+        const map = { text: ['text', val == null || na(val) ? '' : String(val)], bgcolor: ['bg', colOr(val, null)], text_color: ['tc', colOr(val, null)], text_size: ['size', val], text_halign: ['ha', val], text_valign: ['va', val], width: ['w', num(val)], height: ['h', num(val)], tooltip: ['tip', val == null || na(val) ? '' : String(val)] }[prop];
         if (map) x[map[0]] = map[1]; return NaN;
       }
       switch (m) {
@@ -1905,7 +1906,7 @@ export function run(prog, candles, params = {}, ctx = {}) {
     labels: live('label').map(l => {
       const x = X(l.x, l.xloc), c = candles[Math.max(0, Math.min(n - 1, Math.round(x)))];
       const y = l.yloc === 'abovebar' ? c?.h : l.yloc === 'belowbar' ? c?.l : l.y;
-      return { x, y, text: l.text, color: l.color, tc: l.textcolor, style: String(l.style), size: l.size, pos: l.yloc };
+      return { x, y, text: l.text, color: l.color, tc: l.textcolor, style: String(l.style), size: l.size, pos: l.yloc, tip: l.tooltip || '' };
     }).filter(l => isFinite(l.x) && isFinite(l.y)),
   };
   const lineXY = l => l && !l.del ? { x1: X(l.x1, l.xloc), x2: X(l.x2, l.xloc), y1: l.y1, y2: l.y2, ext: l.extend } : null;

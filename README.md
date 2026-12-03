@@ -87,6 +87,7 @@ LokiChart menjalankan *subset* Pine Script v5/v6 dengan penerjemah sendiri (`pub
   (diambil dari broker, hasil diperbarui otomatis setelah data tiba); `lookahead`, `gaps`, `ticker.heikinashi`.
 - `table` (sel, warna, merge), `map`, `matrix`, `linefill`, `polyline`, `chart.point`, `enum` + `input.enum`, `str.format` dengan pola angka/tanggal,
   sintaks v4 (`study`, `security`, `rsi()`, `tickerid`, `transp`, `iff` …), `library`/`export`.
+- Tooltip label & sel tabel (`tooltip=`, `set_tooltip`, `cell_set_tooltip`) muncul saat diketuk.
 - Belum didukung: `import` library, `request.financial/economic/dividends`, ticker renko/kagi. Error ditampilkan dengan nomor baris.
 - Skrip disimpan di perangkat, dan bila login (mode cloud) juga di tabel `user_scripts` sehingga tersinkron antar perangkat.
 

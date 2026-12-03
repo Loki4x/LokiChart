@@ -702,7 +702,7 @@ export class Chart {
         const target = dr.spacing * dist / dr.dist;
         this.zoom(target / this.spacing, dr.cx);
       } else if (dr.type === 'pan') {
-        if (Math.hypot(x - dr.x, y - dr.y) > 8) { dr.moved = true; clearTimeout(this._lp); }
+        if (Math.hypot(x - dr.x, y - dr.y) > 8) { dr.moved = true; clearTimeout(this._lp); this._tip = null; }
         { const now = performance.now(); if (dr.lt) { const dt = Math.max(1, now - dr.lt), v = (x - dr.lx) / dt; dr.v = (dr.v ?? v) * 0.6 + v * 0.4; } dr.lt = now; dr.lx = x; }
         this.scroll = dr.scroll + (dr.x - x) / this.spacing;
         this._clampScroll();
@@ -746,6 +746,12 @@ export class Chart {
     if (dr.type === 'cross') { this.invalidate(); return; }
     if (dr.type === 'cut') { this.emit('replaycut', this.replaySel); return; }
     if (dr.type === 'tcur') { if (!dr.moved) this._tapPlace(); this.invalidate(); return; }
+    if (!this.tool && !dr.moved && (dr.type === 'pan' || dr.type === 'move' || dr.type === 'cross0')) {
+      const hit = this._tipAt(up.x, up.y);
+      const prev = this._tip;
+      this._tip = hit ? { text: hit.text, x: (hit.x0 + hit.x1) / 2, y0: hit.y0, y1: hit.y1 } : null;
+      if (hit || prev) this.invalidate();
+    }
     // ketuk 2x (sentuh)
     if (isTouch(e) && ((dr.type === 'pan' && !dr.moved) || (dr.type === 'move' && !dr.moved))) {
       const now = Date.now(), lt = this._lastTap;
@@ -802,16 +808,38 @@ export class Chart {
   draw() {
     // candle berjalan: tampilkan harga penutupan yang sedang beranimasi, lalu kembalikan data asli
     const c = this.candles, last = c[c.length - 1];
-    if (!this._liveAnim || !last) return this._drawFrame();
+    if (!this._liveAnim || !last) { this._drawFrame(); this._drawTip(); return; }
     const real = last, v = this._liveClose(last);
     c[c.length - 1] = { ...last, c: v, h: Math.max(last.h, v), l: Math.min(last.l, v) };
-    try { this._drawFrame(); } finally { c[c.length - 1] = real; }
+    try { this._drawFrame(); this._drawTip(); } finally { c[c.length - 1] = real; }
+  }
+  // tooltip dari skrip Pine (label / sel tabel): muncul saat diketuk, hilang saat ketuk di tempat lain
+  _tipAt(x, y) { return (this._tipHits || []).slice().reverse().find(r => x >= r.x0 - 4 && x <= r.x1 + 4 && y >= r.y0 - 4 && y <= r.y1 + 4); }
+  _drawTip() {
+    const tp = this._tip; if (!tp || !this.candles.length) return;
+    const { ctx } = this, dark = this.theme === THEMES.dark, pad = 8, lh = 15, maxW = Math.min(320, this.plot.w - 20);
+    ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.font = '12px system-ui';
+    const L = [];
+    for (const para of String(tp.text).split('\n')) {
+      let cur = '';
+      for (const w of para.split(' ')) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW - pad * 2 && cur) { L.push(cur); cur = w; } else cur = t; }
+      L.push(cur);
+    }
+    const W = Math.min(maxW, Math.max(...L.map(t => ctx.measureText(t).width)) + pad * 2), H = L.length * lh + pad * 2 - 3;
+    let x = Math.max(6, Math.min(this.plot.w - W - 6, tp.x - W / 2)), y = tp.y1 + 6;
+    if (y + H > this.plot.h - 4) y = Math.max(4, tp.y0 - H - 6);
+    ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 8;
+    ctx.fillStyle = dark ? '#2a2e39' : '#ffffff'; roundRect(ctx, x, y, W, H, 6); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = dark ? '#434651' : '#d1d4dc'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = dark ? '#d1d4dc' : '#131722'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    L.forEach((t, k) => ctx.fillText(t, x + pad, y + pad + lh * k + lh / 2 - 2));
+    ctx.restore();
   }
   _drawFrame() {
     const { ctx, dpr, theme: th } = this;
     const { w } = this.plot;
     const L = this.layout(), h = L.mainH, tY = this.timeY;
-    this._legendHits = [];
+    this._legendHits = []; this._tipHits = [];
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = this.cs.bg || th.bg; ctx.fillRect(0, 0, this.W, this.H);
     if (!this.candles.length) {
@@ -1202,6 +1230,7 @@ export class Chart {
           const mg = merged.get(k); let w = colW[c], h = rowH[r];
           if (mg) { w = colW.slice(c, mg[0] + 1).reduce((a, b) => a + b, 0); h = rowH.slice(r, mg[1] + 1).reduce((a, b) => a + b, 0); }
           if (ce.bg) { ctx.fillStyle = ce.bg; ctx.fillRect(xx, yy, w, h); }
+          if (ce.tip) this._tipHits.push({ x0: xx, x1: xx + w, y0: yy, y1: yy + h, text: ce.tip });
           if (t.border && t.bw > 0) { ctx.strokeStyle = t.border; ctx.lineWidth = t.bw; ctx.strokeRect(xx + .5, yy + .5, w, h); }
           if (ce.text && ce.tc) {
             const fs = fsOf(ce); ctx.font = `${fs}px system-ui`; ctx.fillStyle = ce.tc;
@@ -1295,10 +1324,11 @@ export class Chart {
       if (SHAPES[st]) {
         ctx.font = `${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = lb.color || lb.tc || this.theme.axisText;
         ctx.fillText(SHAPES[st], x, y);
+        if (lb.tip) this._tipHits.push({ x0: x - fs, x1: x + fs, y0: y - fs, y1: y + fs, text: lb.tip });
         if (lb.text) { ctx.fillStyle = lb.tc || this.theme.axisText; ctx.font = `${Math.max(9, fs - 2)}px system-ui`; ctx.textBaseline = st.includes('down') ? 'bottom' : 'top'; ctx.fillText(lb.text, x, st.includes('down') ? y - fs * .7 : y + fs * .7); }
         continue;
       }
-      if (!lb.text) continue;
+      if (!lb.text) { if (lb.tip) this._tipHits.push({ x0: x - 10, x1: x + 10, y0: y - 10, y1: y + 10, text: lb.tip }); continue; }
       ctx.font = `${fs}px system-ui`;
       const lines = lb.text.split('\n'), lh = fs + 3, tw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 10, th = lines.length * lh + 4, gap = 5;
       let bx, by;
@@ -1319,6 +1349,7 @@ export class Chart {
       ctx.fillStyle = lb.tc || (lb.color ? '#ffffff' : this.theme.axisText);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       lines.forEach((t, k) => ctx.fillText(t, bx + tw / 2, by + 2 + lh * (k + .5)));
+      if (lb.tip) this._tipHits.push({ x0: bx, x1: bx + tw, y0: by, y1: by + th, text: lb.tip });
     }
   }
 
