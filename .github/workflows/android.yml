@@ -91,6 +91,9 @@ jobs:
           grep -n "background-runner" android/app/build.gradle
           grep -q POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml || \
             sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />#' android/app/src/main/AndroidManifest.xml
+          # MT5 Bridge di VPS pengguna biasanya http://IP:port (tanpa HTTPS)
+          grep -q usesCleartextTraffic android/app/src/main/AndroidManifest.xml || \
+            sed -i 's#<application#<application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
           grep -n "versionCode\|versionName" android/app/build.gradle
 
       - name: Siapkan kunci tanda tangan (dari Secrets GitHub)

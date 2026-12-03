@@ -10,7 +10,7 @@ const TF = { 60: '1m', 120: '2m', 180: '3m', 240: '4m', 300: '5m', 360: '6m', 60
 const MT4_TF = new Set([60, 300, 900, 1800, 3600, 14400, 86400, 604800]);
 
 // nama simbol berbeda tiap broker: daftar alias (setelah huruf besar & tanpa tanda baca)
-const ALIAS = {
+export const ALIAS = {
   US30: ['US30', 'DJ30', 'WS30', 'US30CASH', 'DOWJONES30', 'DOW30', 'USA30'],
   NAS100: ['NAS100', 'USTEC', 'US100', 'NDX100', 'USTECH100', 'NASDAQ100', 'US100CASH'],
   SPX500: ['US500', 'SPX500', 'SP500', 'US500CASH', 'USA500'],

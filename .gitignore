@@ -5,3 +5,5 @@ android/
 *.jks
 supabase/functions/candles/_shared/
 supabase/.temp/
+bridge/bridge_config.json
+bridge/__pycache__/

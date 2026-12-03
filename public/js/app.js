@@ -5,6 +5,7 @@ import { SYMBOLS as SYMBOL_LIST } from './data/symbols.js';
 import { FA, FA_CATS } from './faicons.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating, setPineData } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds, mtAccounts, metaapiAccounts } from './datasource.js';
+import { bridgeUrl } from './data/bridge.js';
 import { requireLogin, logout, auth, isAdmin, client as sbClient, callFn } from './auth.js';
 import { notify, askNotifyPermission, shareImage, bgDispatch } from './native.js';
 import { Overview, drawGauge } from './overview.js';
@@ -1573,6 +1574,7 @@ function openBrokerLocal() {
   $('#mtToken').value = c.metaapi?.token || '';
   mtDraft = (c.metaapi?.accounts || []).map(a => ({ ...a }));
   renderMtList();
+  $('#brName').value = c.bridge?.name || ''; $('#brUrl').value = c.bridge?.url || ''; $('#brKey').value = c.bridge?.key || '';
   $('#setNote').innerHTML = server ? 'Versi web ini memakai server: kredensial diatur di file <code>.env</code> server, bukan di sini.' : 'Kredensial hanya disimpan di perangkat ini dan dikirim langsung ke server broker. Kosongkan untuk memakai data demo.';
   $('#setStatus').textContent = '';
   $('#settingsModal').classList.remove('hidden');
@@ -1603,8 +1605,9 @@ $('#closeSet').onclick = () => $('#settingsModal').classList.add('hidden');
 $('#settingsModal').onclick = e => { if (e.target.id === 'settingsModal') $('#settingsModal').classList.add('hidden'); };
 $('#saveSet').onclick = async () => {
   const g = k => $('#' + k).value.trim();
-  const prev = loadCreds(), mtTok = g('mtToken');
-  saveCreds({ ...prev, oanda: ds.mode === 'server' ? prev.oanda : { apiKey: g('oandaKey'), env: g('oandaEnv') }, metaapi: mtTok ? { token: mtTok, accounts: mtDraft } : undefined });
+  const prev = loadCreds(), mtTok = g('mtToken'), brUrl = bridgeUrl(g('brUrl'));
+  saveCreds({ ...prev, oanda: ds.mode === 'server' ? prev.oanda : { apiKey: g('oandaKey'), env: g('oandaEnv') }, metaapi: mtTok ? { token: mtTok, accounts: mtDraft } : undefined,
+    bridge: brUrl ? { url: brUrl, key: g('brKey'), name: g('brName') || 'MT5 VPS' } : undefined });
   syncMtBrokers(); addMtSymbols();
   $('#setStatus').textContent = 'Menguji koneksi…';
   const out = [];
@@ -1645,6 +1648,11 @@ async function renderAdmin() {
       <label>Token API MetaApi<input id="adMt" type="password" autocomplete="off" value="${esc(adminCfg.metaapi?.token || '')}"></label>
       <button class="ghost" id="adMtLoad" type="button">Muat akun MetaTrader</button>
       <div id="adMtList" class="mt-list"></div>
+      <h3>MT5 Bridge (VPS sendiri)</h3>
+      <p class="note">Gratis: skrip kecil di PC/VPS Windows Anda yang menjalankan MetaTrader 5 (mis. akun demo OANDA). Panduan: folder <b>bridge/</b> di GitHub LokiChart.</p>
+      <label>Nama tampilan<input id="adBrName" autocomplete="off" placeholder="mis. OANDA MT5" value="${esc(adminCfg.bridge?.name || '')}"></label>
+      <label>Alamat bridge<input id="adBrUrl" autocomplete="off" inputmode="url" placeholder="http://IP-VPS:8765" value="${esc(adminCfg.bridge?.url || '')}"></label>
+      <label>Kunci bridge<input id="adBrKey" type="password" autocomplete="off" value="${esc(adminCfg.bridge?.key || '')}"></label>
       <label class="chk"><input type="checkbox" id="adShow"> Tampilkan isi API key</label>
       <button class="primary" id="adSave" type="button">Simpan &amp; uji koneksi</button>
       <pre id="adStatus" class="note"></pre>`;
@@ -1670,7 +1678,7 @@ $('#closeAdmin').onclick = () => $('#adminModal').classList.add('hidden');
 $('#adminBody').addEventListener('input', e => {
   const k = e.target.dataset.amOn ?? e.target.dataset.amName;
   if (k != null) { if (e.target.dataset.amOn != null) adminMt[+k].on = e.target.checked; else adminMt[+k].label = e.target.value.trim(); }
-  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt']) $('#' + id).type = e.target.checked ? 'text' : 'password';
+  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt', 'adBrKey']) $('#' + id).type = e.target.checked ? 'text' : 'password';
 });
 $('#adminBody').addEventListener('click', async e => {
   const id = e.target.id;
@@ -1687,7 +1695,9 @@ $('#adminBody').addEventListener('click', async e => {
   }
   if (id === 'adSave') {
     const oTok = $('#adOanda').value.trim(), mTok = $('#adMt').value.trim();
-    const value = { oanda: oTok ? { apiKey: oTok, env: $('#adOandaEnv').value } : undefined, metaapi: mTok ? { token: mTok, accounts: adminMt } : undefined };
+    const brUrl = bridgeUrl($('#adBrUrl').value), brKey = $('#adBrKey').value.trim(), brName = $('#adBrName').value.trim();
+    const value = { oanda: oTok ? { apiKey: oTok, env: $('#adOandaEnv').value } : undefined, metaapi: mTok ? { token: mTok, accounts: adminMt } : undefined,
+      bridge: brUrl ? { url: brUrl, key: brKey, name: brName || 'MT5 VPS' } : undefined };
     const st = $('#adStatus'); st.textContent = 'Menyimpan…';
     const { error } = await sbClient().from('broker_settings').upsert({ key: 'brokers', value: JSON.parse(JSON.stringify(value)), updated_at: new Date().toISOString(), updated_by: auth.user.id });
     if (error) { st.textContent = 'Gagal menyimpan: ' + error.message; return; }

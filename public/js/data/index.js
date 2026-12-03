@@ -6,6 +6,8 @@ import { oanda } from './oanda.js';
 import { demo } from './demo.js';
 import { binance, binanceCustom } from './binance.js';
 import { metaapi } from './metaapi.js';
+import { bridge } from './bridge.js';
+export { bridgeReq } from './bridge.js';
 export { metaapiAccounts } from './metaapi.js';
 
 export const PROVIDERS = { oanda, binance };
@@ -23,7 +25,10 @@ export function listSymbols() {
 }
 
 // akun MetaTrader lewat MetaApi: broker id = 'mt_' + id akun
-export const mtAccounts = cfg => (cfg?.metaapi?.token ? (cfg.metaapi.accounts || []).filter(a => a.on !== false) : []);
+// MT5 Bridge (skrip di VPS sendiri) tampil sebagai akun MetaTrader 'mt_vps'
+export const bridgeAccount = cfg => (cfg?.bridge?.url && cfg.bridge.on !== false
+  ? { id: 'vps', name: cfg.bridge.name || 'MT5 VPS', label: cfg.bridge.name || 'MT5 VPS', platform: 'mt5', kind: 'bridge' } : null);
+export const mtAccounts = cfg => [...(cfg?.metaapi?.token ? (cfg.metaapi.accounts || []).filter(a => a.on !== false && a.id !== 'vps') : []), ...[bridgeAccount(cfg)].filter(Boolean)];
 const mtFor = (cfg, b) => b?.startsWith('mt_') ? mtAccounts(cfg).find(a => 'mt_' + a.id === b) : null;
 
 export function brokerStatus(cfg) {
@@ -39,11 +44,12 @@ export async function getCandles(cfg, brokerName, symbol, tf, count, to) {
   if (!sym) throw new Error('Simbol tidak ditemukan');
   const target = parseTf(tf);
   if (!target) throw new Error('Interval tidak dikenal');
-  const broker = mt ? metaapi : PROVIDERS[brokerName];
+  const isBridge = mt?.kind === 'bridge';
+  const broker = isBridge ? bridge : mt ? metaapi : PROVIDERS[brokerName];
   if (!broker) throw new Error('Broker tidak dikenal');
-  const bcfg = mt ? { token: cfg.metaapi.token, account: mt } : cfg?.[brokerName];
+  const bcfg = isBridge ? cfg.bridge : mt ? { token: cfg.metaapi.token, account: mt } : cfg?.[brokerName];
   const live = broker.configured(bcfg);
-  const provider = live ? broker : demo;
+  const provider = live || mt ? broker : demo;
   const supports = provider.supports || (() => true);
   let candles;
   if (target.month) {
