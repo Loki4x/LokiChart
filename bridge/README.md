@@ -9,11 +9,31 @@ LokiChart (HP / server LokiChart)  ──HTTP + kunci──►  VPS Windows: lok
 ```
 
 ## Yang dibutuhkan
-- VPS **Windows** (Windows Server 2016+ atau Windows 10/11), RAM ≥ 2 GB.
-  (VPS Linux bisa memakai Wine, tapi rumit — sebaiknya Windows.)
+- VPS **Windows** (Windows Server 2016+ / Windows 10/11) **atau Linux Ubuntu/Debian** (lewat Wine, lihat bagian Linux), RAM ≥ 2 GB.
 - Akun MT5 (demo pun cukup) — mis. akun demo OANDA, login & password dari email OANDA.
 
-## Langkah pemasangan (sekali saja)
+## VPS Linux (Ubuntu / Debian) — otomatis
+Masuk ke VPS lewat SSH, lalu jalankan:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Loki4x/LokiChart/main/bridge/setup-linux.sh -o setup-linux.sh
+bash setup-linux.sh
+```
+Skrip memasang Wine, layar virtual (Xvfb), MetaTrader 5, Python + paket MetaTrader5, lalu menanyakan
+**nomor login, server (mis. `OANDA_Global-Demo-1`) dan password MT5** — disimpan hanya di VPS
+(`~/lokichart-bridge/bridge_config.json`, izin 600). Bridge berjalan sebagai layanan `lokichart-bridge`
+yang menyala otomatis saat VPS restart. Di akhir, skrip menampilkan **alamat & kunci** untuk diisi di LokiChart.
+Prosesnya 10–20 menit.
+
+Perintah berguna:
+```bash
+sudo journalctl -u lokichart-bridge -f        # log
+sudo systemctl restart lokichart-bridge       # mulai ulang
+cat ~/lokichart-bridge/bridge_config.json     # lihat kunci / ubah login lalu restart
+```
+Jika ada firewall di dasbor penyedia VPS, buka port **TCP 8765**.
+Bila server OANDA tidak ditemukan oleh MT5 standar, isi `server` persis seperti di email OANDA lalu restart layanan.
+
+## Langkah pemasangan Windows (sekali saja)
 1. **Masuk ke VPS** lewat Remote Desktop (RDP).
 2. **Pasang MetaTrader 5** dari situs broker (untuk OANDA: unduh "OANDA MetaTrader 5"),
    lalu **login** ke akun (File → Login to Trade Account; server mis. `OANDA_Global-Demo-1`).
@@ -62,6 +82,7 @@ MT5 lalu tekan "+".
 | `key` | kunci rahasia (hapus baris ini lalu jalankan ulang untuk membuat kunci baru) |
 | `port` | port HTTP (default 8765; ubah juga aturan firewall) |
 | `terminal_path` | jalur `terminal64.exe` bila ada beberapa MT5 terpasang |
+| `login`, `password`, `server` | opsional di Windows (wajib di Linux): bridge membuka & login MT5 sendiri |
 | `server_utc_offset_hours` | jam server broker terhadap UTC (mis. `2` atau `3`). Kosong/`null` = deteksi otomatis |
 
 ## Masalah umum

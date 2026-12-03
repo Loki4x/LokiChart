@@ -54,6 +54,10 @@ def load_cfg():
     cfg.setdefault('port', 8765)
     cfg.setdefault('terminal_path', '')   # isi bila punya beberapa terminal MT5, mis. C:\\Program Files\\OANDA MetaTrader 5\\terminal64.exe
     cfg.setdefault('server_utc_offset_hours', None)  # None = deteksi otomatis
+    # opsional (wajib di Linux/Wine tanpa layar): bridge membuka & login MT5 sendiri
+    cfg.setdefault('login', '')
+    cfg.setdefault('password', '')
+    cfg.setdefault('server', '')
     if changed or not os.path.exists(CFG_PATH):
         save_cfg(cfg)
     return cfg
@@ -72,11 +76,16 @@ def ensure_mt5():
     if mt5.terminal_info() is not None and mt5.account_info() is not None:
         return
     mt5.shutdown()
-    ok = mt5.initialize(CFG['terminal_path']) if CFG.get('terminal_path') else mt5.initialize()
+    kw = {'timeout': 120000}
+    if CFG.get('login'):
+        kw.update(login=int(CFG['login']), password=str(CFG.get('password', '')), server=str(CFG.get('server', '')))
+    ok = mt5.initialize(CFG['terminal_path'], **kw) if CFG.get('terminal_path') else mt5.initialize(**kw)
     if not ok:
-        raise RuntimeError('Tidak bisa terhubung ke terminal MT5 (%s). Buka MT5 dan login dulu.' % (mt5.last_error(),))
+        raise RuntimeError('Tidak bisa terhubung ke terminal MT5 (%s). Periksa terminal_path / login / password / server.' % (mt5.last_error(),))
+    if mt5.account_info() is None and CFG.get('login'):
+        mt5.login(int(CFG['login']), password=str(CFG.get('password', '')), server=str(CFG.get('server', '')), timeout=120000)
     if mt5.account_info() is None:
-        raise RuntimeError('Terminal MT5 belum login ke akun mana pun.')
+        raise RuntimeError('Terminal MT5 belum login ke akun mana pun (%s).' % (mt5.last_error(),))
 
 
 # Waktu bar dari MT5 memakai jam server broker (mis. GMT+2/+3), bukan UTC. Selisihnya dihitung dari kutipan terbaru.
