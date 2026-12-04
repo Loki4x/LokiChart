@@ -1653,6 +1653,13 @@ async function renderAdmin() {
       <label>Nama tampilan<input id="adBrName" autocomplete="off" placeholder="mis. OANDA MT5" value="${esc(adminCfg.bridge?.name || '')}"></label>
       <label>Alamat bridge<input id="adBrUrl" autocomplete="off" inputmode="url" placeholder="http://IP-VPS:8765" value="${esc(adminCfg.bridge?.url || '')}"></label>
       <label>Kunci bridge<input id="adBrKey" type="password" autocomplete="off" value="${esc(adminCfg.bridge?.key || '')}"></label>
+      <h3>Exness (Exness API)</h3>
+      <p class="note">Data candle resmi dari akun trading Exness (demo pun bisa). Buat key di Personal Area Exness → <b>Key Management</b> dengan izin <b>Trading: Read-only</b>, pilih akun tradingnya, dan kosongkan Allowed IPs. Key hanya disimpan di server.</p>
+      <label>Nama tampilan<input id="adExName" autocomplete="off" placeholder="Exness" value="${esc(adminCfg.exness?.name || '')}"></label>
+      <label>API key (exnsk-…)<input id="adExKey" type="password" autocomplete="off" value="${esc(adminCfg.exness?.apiKey || '')}"></label>
+      <label>Private key<input id="adExPriv" type="password" autocomplete="off" value="${esc(adminCfg.exness?.privateKey || '')}"></label>
+      <label>Nomor akun trading<input id="adExAcc" autocomplete="off" inputmode="numeric" value="${esc(adminCfg.exness?.accountId || '')}"></label>
+      <label>Gateway host (dari DNS widget Key Management)<input id="adExGw" autocomplete="off" inputmode="url" placeholder="https://…" value="${esc(adminCfg.exness?.gateway || '')}"></label>
       <label class="chk"><input type="checkbox" id="adShow"> Tampilkan isi API key</label>
       <button class="primary" id="adSave" type="button">Simpan &amp; uji koneksi</button>
       <pre id="adStatus" class="note"></pre>`;
@@ -1678,7 +1685,7 @@ $('#closeAdmin').onclick = () => $('#adminModal').classList.add('hidden');
 $('#adminBody').addEventListener('input', e => {
   const k = e.target.dataset.amOn ?? e.target.dataset.amName;
   if (k != null) { if (e.target.dataset.amOn != null) adminMt[+k].on = e.target.checked; else adminMt[+k].label = e.target.value.trim(); }
-  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt', 'adBrKey']) $('#' + id).type = e.target.checked ? 'text' : 'password';
+  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt', 'adBrKey', 'adExKey', 'adExPriv']) $('#' + id).type = e.target.checked ? 'text' : 'password';
 });
 $('#adminBody').addEventListener('click', async e => {
   const id = e.target.id;
@@ -1697,7 +1704,9 @@ $('#adminBody').addEventListener('click', async e => {
     const oTok = $('#adOanda').value.trim(), mTok = $('#adMt').value.trim();
     const brUrl = bridgeUrl($('#adBrUrl').value), brKey = $('#adBrKey').value.trim(), brName = $('#adBrName').value.trim();
     const value = { oanda: oTok ? { apiKey: oTok, env: $('#adOandaEnv').value } : undefined, metaapi: mTok ? { token: mTok, accounts: adminMt } : undefined,
-      bridge: brUrl ? { url: brUrl, key: brKey, name: brName || 'MT5 VPS' } : undefined };
+      bridge: brUrl ? { url: brUrl, key: brKey, name: brName || 'MT5 VPS' } : undefined,
+      exness: $('#adExKey').value.trim() ? { name: $('#adExName').value.trim() || 'Exness', apiKey: $('#adExKey').value.trim(), privateKey: $('#adExPriv').value.trim(),
+        accountId: $('#adExAcc').value.replace(/\D/g, ''), gateway: $('#adExGw').value.trim().replace(/\/+$/, '') } : undefined };
     const st = $('#adStatus'); st.textContent = 'Menyimpan…';
     const { error } = await sbClient().from('broker_settings').upsert({ key: 'brokers', value: JSON.parse(JSON.stringify(value)), updated_at: new Date().toISOString(), updated_by: auth.user.id });
     if (error) { st.textContent = 'Gagal menyimpan: ' + error.message; return; }

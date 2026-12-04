@@ -7,6 +7,7 @@ import { demo } from './demo.js';
 import { binance, binanceCustom } from './binance.js';
 import { metaapi } from './metaapi.js';
 import { bridge } from './bridge.js';
+import { exness } from './exness.js';
 export { bridgeReq } from './bridge.js';
 export { metaapiAccounts } from './metaapi.js';
 
@@ -28,7 +29,11 @@ export function listSymbols() {
 // MT5 Bridge (skrip di VPS sendiri) tampil sebagai akun MetaTrader 'mt_vps'
 export const bridgeAccount = cfg => (cfg?.bridge?.url && cfg.bridge.on !== false
   ? { id: 'vps', name: cfg.bridge.name || 'MT5 VPS', label: cfg.bridge.name || 'MT5 VPS', platform: 'mt5', kind: 'bridge' } : null);
-export const mtAccounts = cfg => [...(cfg?.metaapi?.token ? (cfg.metaapi.accounts || []).filter(a => a.on !== false && a.id !== 'vps') : []), ...[bridgeAccount(cfg)].filter(Boolean)];
+// Exness Trader API tampil sebagai akun 'mt_exness'
+export const exnessAccount = cfg => (exness.configured(cfg?.exness) && cfg.exness.on !== false
+  ? { id: 'exness', name: cfg.exness.name || 'Exness', label: cfg.exness.name || 'Exness', platform: 'mt5', kind: 'exness' } : null);
+export const mtAccounts = cfg => [...(cfg?.metaapi?.token ? (cfg.metaapi.accounts || []).filter(a => a.on !== false && a.id !== 'vps' && a.id !== 'exness') : []),
+  ...[bridgeAccount(cfg), exnessAccount(cfg)].filter(Boolean)];
 const mtFor = (cfg, b) => b?.startsWith('mt_') ? mtAccounts(cfg).find(a => 'mt_' + a.id === b) : null;
 
 export function brokerStatus(cfg) {
@@ -44,10 +49,10 @@ export async function getCandles(cfg, brokerName, symbol, tf, count, to) {
   if (!sym) throw new Error('Simbol tidak ditemukan');
   const target = parseTf(tf);
   if (!target) throw new Error('Interval tidak dikenal');
-  const isBridge = mt?.kind === 'bridge';
-  const broker = isBridge ? bridge : mt ? metaapi : PROVIDERS[brokerName];
+  const isBridge = mt?.kind === 'bridge', isExness = mt?.kind === 'exness';
+  const broker = isExness ? exness : isBridge ? bridge : mt ? metaapi : PROVIDERS[brokerName];
   if (!broker) throw new Error('Broker tidak dikenal');
-  const bcfg = isBridge ? cfg.bridge : mt ? { token: cfg.metaapi.token, account: mt } : cfg?.[brokerName];
+  const bcfg = isExness ? cfg.exness : isBridge ? cfg.bridge : mt ? { token: cfg.metaapi.token, account: mt } : cfg?.[brokerName];
   const live = broker.configured(bcfg);
   const provider = live || mt ? broker : demo;
   const supports = provider.supports || (() => true);
