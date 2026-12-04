@@ -1660,6 +1660,14 @@ async function renderAdmin() {
       <label>Private key<input id="adExPriv" type="password" autocomplete="off" value="${esc(adminCfg.exness?.privateKey || '')}"></label>
       <label>Nomor akun trading<input id="adExAcc" autocomplete="off" inputmode="numeric" value="${esc(adminCfg.exness?.accountId || '')}"></label>
       <label>Gateway host (dari DNS widget Key Management)<input id="adExGw" autocomplete="off" inputmode="url" placeholder="https://…" value="${esc(adminCfg.exness?.gateway || '')}"></label>
+      <h3>cTrader (Pepperstone, IC Markets, FxPro, …)</h3>
+      <p class="note">Data candle dari akun cTrader lewat cTrader Open API (gratis, akun demo pun bisa). Daftarkan aplikasi di <b>openapi.ctrader.com</b>, lalu ambil access &amp; refresh token di <b>Playground</b>. Token diperbarui otomatis oleh server.</p>
+      <label>Nama tampilan<input id="adCtName" autocomplete="off" placeholder="Pepperstone" value="${esc(adminCfg.ctrader?.name || '')}"></label>
+      <label>Client ID<input id="adCtId" autocomplete="off" value="${esc(adminCfg.ctrader?.clientId || '')}"></label>
+      <label>Client Secret<input id="adCtSecret" type="password" autocomplete="off" value="${esc(adminCfg.ctrader?.clientSecret || '')}"></label>
+      <label>Access token<input id="adCtAt" type="password" autocomplete="off" value="${esc(adminCfg.ctrader?.accessToken || '')}"></label>
+      <label>Refresh token<input id="adCtRt" type="password" autocomplete="off" value="${esc(adminCfg.ctrader?.refreshToken || '')}"></label>
+      <label>Nomor akun cTrader (login)<input id="adCtAcc" autocomplete="off" inputmode="numeric" placeholder="mis. 5384312" value="${esc(adminCfg.ctrader?.account || '')}"></label>
       <label class="chk"><input type="checkbox" id="adShow"> Tampilkan isi API key</label>
       <button class="primary" id="adSave" type="button">Simpan &amp; uji koneksi</button>
       <pre id="adStatus" class="note"></pre>`;
@@ -1685,7 +1693,7 @@ $('#closeAdmin').onclick = () => $('#adminModal').classList.add('hidden');
 $('#adminBody').addEventListener('input', e => {
   const k = e.target.dataset.amOn ?? e.target.dataset.amName;
   if (k != null) { if (e.target.dataset.amOn != null) adminMt[+k].on = e.target.checked; else adminMt[+k].label = e.target.value.trim(); }
-  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt', 'adBrKey', 'adExKey', 'adExPriv']) $('#' + id).type = e.target.checked ? 'text' : 'password';
+  if (e.target.id === 'adShow') for (const id of ['adOanda', 'adMt', 'adBrKey', 'adExKey', 'adExPriv', 'adCtSecret', 'adCtAt', 'adCtRt']) $('#' + id).type = e.target.checked ? 'text' : 'password';
 });
 $('#adminBody').addEventListener('click', async e => {
   const id = e.target.id;
@@ -1706,7 +1714,9 @@ $('#adminBody').addEventListener('click', async e => {
     const value = { oanda: oTok ? { apiKey: oTok, env: $('#adOandaEnv').value } : undefined, metaapi: mTok ? { token: mTok, accounts: adminMt } : undefined,
       bridge: brUrl ? { url: brUrl, key: brKey, name: brName || 'MT5 VPS' } : undefined,
       exness: $('#adExKey').value.trim() ? { name: $('#adExName').value.trim() || 'Exness', apiKey: $('#adExKey').value.trim(), privateKey: $('#adExPriv').value.trim(),
-        accountId: $('#adExAcc').value.replace(/\D/g, ''), gateway: $('#adExGw').value.trim().replace(/\/+$/, '') } : undefined };
+        accountId: $('#adExAcc').value.replace(/\D/g, ''), gateway: $('#adExGw').value.trim().replace(/\/+$/, '') } : undefined,
+      ctrader: $('#adCtId').value.trim() ? { name: $('#adCtName').value.trim() || 'cTrader', clientId: $('#adCtId').value.trim(), clientSecret: $('#adCtSecret').value.trim(),
+        accessToken: $('#adCtAt').value.trim(), refreshToken: $('#adCtRt').value.trim(), account: $('#adCtAcc').value.replace(/\D/g, '') } : undefined };
     const st = $('#adStatus'); st.textContent = 'Menyimpan…';
     const { error } = await sbClient().from('broker_settings').upsert({ key: 'brokers', value: JSON.parse(JSON.stringify(value)), updated_at: new Date().toISOString(), updated_by: auth.user.id });
     if (error) { st.textContent = 'Gagal menyimpan: ' + error.message; return; }

@@ -20,7 +20,17 @@ let cfgCache: { at: number; cfg: any } | null = null;
 async function brokerCfg() {
   if (cfgCache && Date.now() - cfgCache.at < 30000) return cfgCache.cfg;
   const { data } = await admin.from('broker_settings').select('value').eq('key', 'brokers').maybeSingle();
-  cfgCache = { at: Date.now(), cfg: data?.value || {} };
+  const cfg = data?.value || {};
+  // cTrader: token yang diperbarui otomatis disimpan kembali agar tetap berlaku setelah fungsi dimulai ulang
+  if (cfg.ctrader) cfg.ctrader._saveTokens = async (t: { accessToken: string; refreshToken: string }) => {
+    const { data: cur } = await admin.from('broker_settings').select('value').eq('key', 'brokers').maybeSingle();
+    const v = cur?.value || {};
+    if (!v.ctrader) return;
+    v.ctrader = { ...v.ctrader, accessToken: t.accessToken, refreshToken: t.refreshToken };
+    await admin.from('broker_settings').update({ value: v, updated_at: new Date().toISOString() }).eq('key', 'brokers');
+    cfgCache = null;
+  };
+  cfgCache = { at: Date.now(), cfg };
   return cfgCache.cfg;
 }
 const candleCache = new Map<string, { at: number; data: unknown }>();
