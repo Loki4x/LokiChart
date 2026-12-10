@@ -4,7 +4,7 @@
 import { ALIAS } from './metaapi.js';
 
 const PT = { HEARTBEAT: 51, ERROR: 50, APP_AUTH: 2100, ACC_AUTH: 2102, SYMBOLS: 2114, TRENDBARS: 2137, OA_ERROR: 2142,
-  TOKEN_INVALIDATED: 2147, CLIENT_DISCONNECT: 2148, ACCOUNTS: 2149, ACC_DISCONNECT: 2164, REFRESH: 2173 };
+  SUB_SPOTS: 2127, SPOT_EVENT: 2131, TOKEN_INVALIDATED: 2147, CLIENT_DISCONNECT: 2148, ACCOUNTS: 2149, ACC_DISCONNECT: 2164, REFRESH: 2173 };
 const PERIOD = { 60: 1, 120: 2, 180: 3, 240: 4, 300: 5, 600: 6, 900: 7, 1800: 8, 3600: 9, 14400: 10, 43200: 11, 86400: 12, 604800: 13 };
 const DAY = 86400e3;
 // jendela waktu per permintaan (konservatif; dikecilkan otomatis bila ditolak server)
@@ -14,6 +14,7 @@ const norm = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
 class Conn {
   constructor(host) {
     this.host = host; this.pending = new Map(); this.seq = 0; this.dead = false;
+    this.spots = new Map(); this.subbed = new Set(); // symbolId → { bid, ask, at }
     this.ready = new Promise((res, rej) => {
       const ws = this.ws = new WebSocket(host.includes('://') ? host : `wss://${host}:5036`);
       const t = setTimeout(() => { rej(new Error('cTrader tidak dapat dihubungi')); try { ws.close(); } catch { /* */ } }, 20000);
@@ -24,6 +25,7 @@ class Conn {
     this.ws.onmessage = ev => {
       let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch { return; }
       if ([PT.TOKEN_INVALIDATED, PT.CLIENT_DISCONNECT, PT.ACC_DISCONNECT].includes(m.payloadType)) { this.close(); return; }
+      if (m.payloadType === PT.SPOT_EVENT) { this.onSpot(m.payload || {}); return; }
       const p = m.clientMsgId && this.pending.get(m.clientMsgId);
       if (!p) return;
       this.pending.delete(m.clientMsgId); clearTimeout(p.timer);
@@ -34,6 +36,19 @@ class Conn {
     };
     this.hb = setInterval(() => this.send0(PT.HEARTBEAT, {}), 10000);
     this.touch();
+  }
+  // harga live (bid/ask) dari langganan spot; field yang tidak berubah tidak dikirim ulang, jadi nilai lama dipertahankan
+  onSpot(p) {
+    const id = String(p.symbolId); if (!id) return;
+    const cur = this.spots.get(id) || {};
+    if (p.bid) cur.bid = +p.bid / 1e5;
+    if (p.ask) cur.ask = +p.ask / 1e5;
+    cur.at = Date.now(); this.spots.set(id, cur);
+  }
+  async subscribe(ctid, symbolId) {
+    const id = String(symbolId); if (this.subbed.has(id)) return;
+    this.subbed.add(id);
+    try { await this.req(PT.SUB_SPOTS, { ctidTraderAccountId: ctid, symbolId: [symbolId] }); } catch { this.subbed.delete(id); }
   }
   touch() { clearTimeout(this.idle); this.idle = setTimeout(() => this.close(), 90000); }
   close() { this.dead = true; clearInterval(this.hb); clearTimeout(this.idle); try { this.ws.close(); } catch { /* */ } }
@@ -149,7 +164,19 @@ export const ctrader = {
         out.unshift(...bars);
         end = Math.min(out[0].t, end - win);
       }
-      return out.slice(-want);
+      const res = out.slice(-want);
+      // Riwayat trendbar cTrader bisa berhenti di candle yang sudah tutup. Untuk interval ≤ 1 jam, candle yang sedang berjalan
+      // dibentuk/diperbarui dari harga live (bid) lewat langganan spot, supaya tidak tertinggal satu candle.
+      if (!tf.month && tf.sec <= 3600 && res.length) {
+        conn.subscribe(ctid, s.symbolId);
+        const sp = conn.spots.get(String(s.symbolId)), px = sp?.bid;
+        if (px && Date.now() - sp.at < 60000) {
+          const t0 = Math.floor(Date.now() / step) * step, last = res[res.length - 1];
+          if (last.t === t0) { last.c = px; last.h = Math.max(last.h, px); last.l = Math.min(last.l, px); }
+          else if (last.t < t0) res.push({ t: t0, o: last.c, h: Math.max(last.c, px), l: Math.min(last.c, px), c: px, v: 0 });
+        }
+      }
+      return res;
     } catch (e) { throw nice(e); }
   },
 };
