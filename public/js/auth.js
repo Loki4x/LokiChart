@@ -11,10 +11,22 @@ export function client() {
 export const auth = { user: null, profile: null };
 export const isAdmin = () => auth.profile?.role === 'admin' && auth.profile?.active;
 
+const PROF_KEY = 'ac:profile';
+const loadCachedProfile = uid => {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROF_KEY) || 'null');
+    return p && p.id === uid ? p : null;
+  } catch { return null; }
+};
+const saveCachedProfile = p => {
+  try { if (p) localStorage.setItem(PROF_KEY, JSON.stringify(p)); else localStorage.removeItem(PROF_KEY); } catch { /* */ }
+};
+
 async function loadProfile() {
   const { data, error } = await client().from('profiles').select('id,email,role,active,created_at').eq('id', auth.user.id).maybeSingle();
   if (error) throw error;
   auth.profile = data;
+  saveCachedProfile(data);
   client().rpc('touch_last_seen').then(() => {}, () => {});
 }
 
@@ -33,6 +45,14 @@ export function requireLogin() {
     // belum dikonfigurasi (masa persiapan): aplikasi berjalan tanpa login seperti sebelumnya
     if (!cloudReady()) { console.warn('LokiChart: Supabase belum dikonfigurasi — login dilewati'); return resolve(null); }
     let mode = 'login';
+    const renderChecking = () => {
+      box.querySelector('.auth-card').innerHTML = `
+        <div class="auth-checking">
+          <div class="auth-logo">LokiChart</div>
+          <div class="auth-spin" aria-hidden="true"></div>
+          <p class="auth-msg ok" role="status">Memeriksa sesi…</p>
+        </div>`;
+    };
     const render = (msg = '', ok = false) => {
       box.querySelector('.auth-card').innerHTML = `
         <div class="auth-logo">LokiChart</div>
@@ -75,21 +95,62 @@ export function requireLogin() {
       } catch (err) { render(tr(err)); }
     };
     async function finish() {
-      const { data } = await client().auth.getUser();
+      const { data, error } = await client().auth.getUser();
+      if (error || !data.user) { saveCachedProfile(null); box.classList.remove('hidden'); return render(); }
       auth.user = data.user;
-      if (!auth.user) return render();
-      try { await loadProfile(); } catch (err) { return render('Gagal memuat profil: ' + tr(err)); }
-      if (!auth.profile) return render('Profil belum dibuat — jalankan migrasi database (README).');
-      if (!auth.profile.active) { await client().auth.signOut(); return render('Akun Anda dinonaktifkan oleh admin.'); }
+      try { await loadProfile(); } catch (err) { box.classList.remove('hidden'); return render('Gagal memuat profil: ' + tr(err)); }
+      if (!auth.profile) { saveCachedProfile(null); box.classList.remove('hidden'); return render('Profil belum dibuat — jalankan migrasi database (README).'); }
+      if (!auth.profile.active) { saveCachedProfile(null); await client().auth.signOut(); box.classList.remove('hidden'); return render('Akun Anda dinonaktifkan oleh admin.'); }
       box.classList.add('hidden');
       resolve(auth.profile);
     }
-    client().auth.getSession().then(({ data }) => { if (data.session) finish(); else { box.classList.remove('hidden'); render(); } });
-    box.classList.remove('hidden'); render('Memeriksa sesi…', true);
+    async function verifyBg() {
+      try {
+        const { data, error } = await client().auth.getUser();
+        if (error) {
+          // Hanya paksa logout bila server benar-benar menolak sesi (bukan gangguan jaringan sementara)
+          if (error.status === 401 || error.status === 403 || /invalid|expired|not found|jwt/i.test(error.message || '')) {
+            saveCachedProfile(null);
+            await client().auth.signOut().catch(() => {});
+            location.reload();
+          }
+          return;
+        }
+        if (!data.user) { saveCachedProfile(null); location.reload(); return; }
+        auth.user = data.user;
+        await loadProfile();
+        if (!auth.profile?.active) {
+          saveCachedProfile(null);
+          await client().auth.signOut().catch(() => {});
+          alert('Akun Anda dinonaktifkan oleh admin.');
+          location.reload();
+        }
+      } catch { /* abaikan gangguan jaringan sementara — tetap pakai sesi tersimpan */ }
+    }
+    client().auth.getSession().then(({ data }) => {
+      const user = data?.session?.user;
+      if (!user) { saveCachedProfile(null); box.classList.remove('hidden'); return render(); }
+      const cached = loadCachedProfile(user.id);
+      if (cached?.active) {
+        auth.user = user;
+        auth.profile = cached;
+        box.classList.add('hidden');
+        resolve(auth.profile);
+        verifyBg();
+        return;
+      }
+      box.classList.remove('hidden');
+      renderChecking();
+      finish();
+    }).catch(() => {
+      box.classList.remove('hidden');
+      render();
+    });
   });
 }
 
 export async function logout() {
+  saveCachedProfile(null);
   try { await client()?.auth.signOut(); } catch { /* */ }
   location.reload();
 }
