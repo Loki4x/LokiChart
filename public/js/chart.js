@@ -389,10 +389,11 @@ export class Chart {
         return { g, P };
       }
       if (tool.line && P[1]) {
-        const a = P[0], b = P[1];
+        const [a, b] = P[0].x <= P[1].x ? [P[0], P[1]] : [P[1], P[0]];
         const t = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
-        x = a.x + (b.x - a.x) * t; y = a.y + (b.y - a.y) * t;
-        align = 'center';
+        const inset = Math.min(6, (b.x - a.x) / 2);
+        x = a.x + (b.x - a.x) * t + (align === 'left' ? inset : align === 'right' ? -inset : 0);
+        y = a.y + (b.y - a.y) * t;
       } else {
         const xs = P.map(p => p.x), ys = P.map(p => p.y);
         x = align === 'left' ? Math.min(...xs) : align === 'right' ? Math.max(...xs) : (Math.min(...xs) + Math.max(...xs)) / 2;
