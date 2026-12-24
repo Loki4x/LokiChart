@@ -149,6 +149,9 @@ let panes = [];
 const act = () => panes[state.active] || panes[0];
 const chart = () => act()?.chart;
 
+const isExness = b => b === 'mt_exness';
+const lastAlertAt = {};
+const lastQuoteAt = {};
 class Pane {
   constructor(idx) {
     this.idx = idx;
@@ -205,13 +208,13 @@ class Pane {
     c.setDrawings(JSON.parse(localStorage.getItem(`ac:drawings:${cfg.symbol}`) || '[]'));
     syncAlerts(); this.updateLegend();
     try {
-      const d = await ds.candles(cfg.broker, cfg.symbol, cfg.tf, 1500);
+      const d = await ds.candles(cfg.broker, cfg.symbol, cfg.tf, isExness(cfg.broker) ? 800 : 1500);
       if (seq !== this.seq) return;
       c.setData(d.candles, { tfMs: tfMs(cfg.tf), digits: d.digits });
       this.source = d.source;
       if (this.idx === state.active) setSource(d.source);
       this.updateLegend();
-      this.timer = setInterval(() => this.poll(), 2000);
+      this.timer = setInterval(() => this.poll(), isExness(cfg.broker) ? 5000 : 2000);
     } catch (e) {
       c.loadingText = 'Gagal memuat data'; c.invalidate();
       toast('Gagal memuat data: ' + e.message, 5000);
@@ -221,7 +224,7 @@ class Pane {
     const seq = this.seq, cfg = this.cfg, c = this.chart, first = c.candles[0];
     if (!first) { c.loadingMore = false; return; }
     try {
-      const d = await ds.candles(cfg.broker, cfg.symbol, cfg.tf, 1500, first.t);
+      const d = await ds.candles(cfg.broker, cfg.symbol, cfg.tf, isExness(cfg.broker) ? 800 : 1500, first.t);
       if (seq !== this.seq) return;
       c.prependData(d.candles);
     } catch (e) {
@@ -231,6 +234,7 @@ class Pane {
   }
   async poll() {
     const seq = this.seq, cfg = this.cfg;
+    if (document.hidden && isExness(cfg.broker)) return;
     try {
       const d = await ds.candles(cfg.broker, cfg.symbol, cfg.tf, 3);
       if (seq !== this.seq) return;
@@ -1213,8 +1217,11 @@ function editAlert(al, drawing) {
 setInterval(async () => {
   const shown = new Set(panes.map(p => `${p.cfg.symbol}|${p.cfg.broker}`));
   const keys = [...new Set(alerts.filter(a => a.active).map(a => `${a.symbol}|${a.broker}`))].filter(k => !shown.has(k));
+  const now = Date.now();
   for (const k of keys) {
     const [s, b] = k.split('|');
+    if (isExness(b) && (document.hidden || now - (lastAlertAt[k] || 0) < 30000)) continue;
+    lastAlertAt[k] = now;
     try { const d = await ds.candles(b, s, '1m', 2); checkAlerts(s, b, d.candles.at(-1)?.c); } catch { /* */ }
   }
 }, 10000);
@@ -1434,11 +1441,16 @@ function showOverview() {
 }
 const quotes = {};
 async function refreshQuotes() {
+  if (document.hidden) return;
+  const now = Date.now();
   await Promise.all(state.watchlist.map(async ([s, b]) => {
+    const k = `${s}|${b}`;
+    if (isExness(b) && quotes[k] && (state.page !== 'watch' || now - (lastQuoteAt[k] || 0) < 45000)) return;
     try {
       const d = await ds.candles(b, s, '1D', 2);
       const [p, c] = d.candles.length > 1 ? d.candles.slice(-2) : [d.candles[0], d.candles[0]];
-      quotes[`${s}|${b}`] = { last: c.c, prev: p.c, digits: d.digits };
+      quotes[k] = { last: c.c, prev: p.c, digits: d.digits };
+      lastQuoteAt[k] = Date.now();
       checkAlerts(s, b, c.c);
     } catch { /* abaikan */ }
   }));

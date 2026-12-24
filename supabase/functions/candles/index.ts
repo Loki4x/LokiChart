@@ -34,6 +34,15 @@ async function brokerCfg() {
   return cfgCache.cfg;
 }
 const candleCache = new Map<string, { at: number; data: unknown }>();
+const inflight = new Map<string, Promise<unknown>>();
+const ttlFor = (r: any) => {
+  if (r.to) return 5 * 60_000; // riwayat lampau tidak berubah
+  if (r.broker !== 'mt_exness') return 1500;
+  const tf = String(r.tf || '');
+  if (/[DWM]$/.test(tf)) return 45_000;
+  if (/^(15m|30m|\d+h)$/i.test(tf)) return 15_000;
+  return 4_000;
+};
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -59,14 +68,27 @@ Deno.serve(async req => {
       return json({ accounts: await metaapiAccounts(String(body.token || '')) });
     }
     // candles: satu permintaan atau beberapa sekaligus (body.batch)
-    const one = async (r: any) => {
+    const one = (r: any) => {
       const key = `${r.broker}|${r.symbol}|${r.tf}|${r.count}|${r.to || ''}`;
       const hit = candleCache.get(key);
-      if (hit && Date.now() - hit.at < 1500) return hit.data;
-      const data = await getCandles(cfg, r.broker, r.symbol, r.tf, Math.min(+r.count || 300, 5000), r.to ? +r.to : undefined);
-      candleCache.set(key, { at: Date.now(), data });
-      if (candleCache.size > 500) candleCache.delete(candleCache.keys().next().value!);
-      return data;
+      if (hit && Date.now() - hit.at < ttlFor(r)) return Promise.resolve(hit.data);
+      const cur = inflight.get(key);
+      if (cur) return cur;
+      const p = getCandles(cfg, r.broker, r.symbol, r.tf, Math.min(+r.count || 300, 5000), r.to ? +r.to : undefined)
+        .then(data => {
+          candleCache.delete(key);
+          candleCache.set(key, { at: Date.now(), data });
+          if (candleCache.size > 500) candleCache.delete(candleCache.keys().next().value!);
+          return data;
+        })
+        .catch((e: any) => {
+          const msg = String(e?.message || e);
+          if (hit && (e?.rateLimited || e?.status === 429 || /rate limit|terlalu banyak|429/i.test(msg))) return hit.data;
+          throw e;
+        })
+        .finally(() => inflight.delete(key));
+      inflight.set(key, p);
+      return p;
     };
     if (Array.isArray(body.batch)) {
       const results = await Promise.all(body.batch.slice(0, 40).map((r: any) => one(r).then(d => ({ ok: d }), e => ({ error: String(e?.message || e) }))));

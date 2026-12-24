@@ -57,51 +57,107 @@ const ERRS = {
   REQUEST_RATE_LIMIT: 'terlalu banyak permintaan, coba lagi sebentar',
 };
 
-async function get(cfg, host, pathWithQuery) {
-  let r;
-  try { r = await fetch(host + pathWithQuery, { headers: await exnessHeaders(cfg, pathWithQuery), redirect: 'error' }); }
-  catch (e) { if (String(e?.message || '').startsWith('Exness')) throw e; throw new Error('Exness tidak dapat dihubungi (periksa alamat Gateway / internet)'); }
-  const text = await r.text();
-  let j = null; try { j = text ? JSON.parse(text) : null; } catch { /* */ }
-  if (!r.ok) {
-    const code = j?.code || j?.error?.code || '';
-    const e = new Error(`Exness: ${ERRS[code] || j?.error_message || j?.description || code || text.slice(0, 120) || 'HTTP ' + r.status}`);
-    e.code = code; e.status = r.status; e.notFound = code === 'MARKET_INSTRUMENT_NOT_FOUND';
-    throw e;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let queueTail = Promise.resolve(), lastReqAt = 0, cooldownUntil = 0, minGapMs = 250;
+function enqueue(fn) {
+  const run = queueTail.then(async () => {
+    const wait = Math.max(cooldownUntil, lastReqAt + minGapMs) - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastReqAt = Date.now();
+    return fn();
+  });
+  queueTail = run.catch(() => {});
+  return run;
+}
+function retryAfterMs(res, attempt) {
+  const h = res.headers?.get?.('retry-after');
+  if (h) {
+    const s = Number(h);
+    if (isFinite(s) && s > 0) return Math.min(5000, Math.max(300, Math.ceil(s * 1000)));
+    const d = Date.parse(h);
+    if (isFinite(d)) return Math.min(5000, Math.max(300, d - Date.now()));
   }
-  return j;
+  return Math.min(5000, 500 * (2 ** attempt) + Math.floor(Math.random() * 150));
+}
+
+async function get(cfg, host, pathWithQuery) {
+  const maxRetries = 3;
+  for (let attempt = 0; ; attempt++) {
+    const { r, text } = await enqueue(async () => {
+      let resp;
+      try { resp = await fetch(host + pathWithQuery, { headers: await exnessHeaders(cfg, pathWithQuery), redirect: 'error' }); }
+      catch (e) { if (String(e?.message || '').startsWith('Exness')) throw e; throw new Error('Exness tidak dapat dihubungi (periksa alamat Gateway / internet)'); }
+      return { r: resp, text: await resp.text() };
+    });
+    let j = null; try { j = text ? JSON.parse(text) : null; } catch { /* */ }
+    if (!r.ok) {
+      const code = j?.code || j?.error?.code || '';
+      const rateLimited = r.status === 429 || code === 'REQUEST_RATE_LIMIT';
+      if (rateLimited) {
+        const wait = retryAfterMs(r, attempt);
+        cooldownUntil = Math.max(cooldownUntil, Date.now() + wait);
+        minGapMs = Math.min(1000, Math.max(minGapMs, 350));
+        if (attempt < maxRetries) continue;
+      }
+      const e = new Error(`Exness: ${ERRS[code] || j?.error_message || j?.description || code || text.slice(0, 120) || 'HTTP ' + r.status}`);
+      e.code = code; e.status = r.status; e.notFound = code === 'MARKET_INSTRUMENT_NOT_FOUND'; e.rateLimited = rateLimited;
+      throw e;
+    }
+    return j;
+  }
 }
 
 const apCache = new Map(), instCache = new Map(), limCache = new Map();
+const apInflight = new Map(), instInflight = new Map(), limInflight = new Map();
 async function accessPoint(cfg) {
   const k = `${cfg.gateway}|${cfg.accountId}`;
   const hit = apCache.get(k);
   if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.v;
-  const j = await get(cfg, origin(cfg.gateway), `/v1/trading/access-point?account_id=${encodeURIComponent(String(cfg.accountId).trim())}`);
-  if (!j?.access_point) throw new Error('Exness: Access Point tidak ditemukan');
-  const v = origin(j.access_point);
-  apCache.set(k, { v, at: Date.now() });
-  return v;
+  if (apInflight.has(k)) return apInflight.get(k);
+  const p = get(cfg, origin(cfg.gateway), `/v1/trading/access-point?account_id=${encodeURIComponent(String(cfg.accountId).trim())}`)
+    .then(j => {
+      if (!j?.access_point) throw new Error('Exness: Access Point tidak ditemukan');
+      const v = origin(j.access_point);
+      apCache.set(k, { v, at: Date.now() });
+      return v;
+    })
+    .finally(() => apInflight.delete(k));
+  apInflight.set(k, p);
+  return p;
 }
 async function instruments(cfg, ap) {
   const k = `${ap}|${cfg.accountId}`, hit = instCache.get(k);
   if (hit && Date.now() - hit.at < 600e3) return hit.v;
-  const j = await get(cfg, ap, `/v1/configuration/accounts/${cfg.accountId}/instruments`);
-  const v = (j?.instruments || []).map(x => (typeof x === 'string' ? x : x?.name)).filter(Boolean);
-  instCache.set(k, { v, at: Date.now() });
-  return v;
+  if (instInflight.has(k)) return instInflight.get(k);
+  const p = get(cfg, ap, `/v1/configuration/accounts/${cfg.accountId}/instruments`)
+    .then(j => {
+      const v = (j?.instruments || []).map(x => (typeof x === 'string' ? x : x?.name)).filter(Boolean);
+      instCache.set(k, { v, at: Date.now() });
+      return v;
+    })
+    .finally(() => instInflight.delete(k));
+  instInflight.set(k, p);
+  return p;
 }
 async function maxCandles(cfg, ap) {
   const k = `${ap}|${cfg.accountId}`, hit = limCache.get(k);
   if (hit && Date.now() - hit.at < 3600e3) return hit.v;
-  let v = 1000;
-  try {
-    const j = await get(cfg, ap, `/v1/configuration/accounts/${cfg.accountId}/limits`);
-    const m = (j?.limits?.rest?.methods || []).find(x => x.api_operation_id === 'getCandleHistory');
-    if (m?.limits?.max_candles_per_request) v = m.limits.max_candles_per_request;
-  } catch { /* pakai bawaan */ }
-  limCache.set(k, { v, at: Date.now() });
-  return v;
+  if (limInflight.has(k)) return limInflight.get(k);
+  const p = (async () => {
+    let v = 1000;
+    try {
+      const j = await get(cfg, ap, `/v1/configuration/accounts/${cfg.accountId}/limits`);
+      const m = (j?.limits?.rest?.methods || []).find(x => x.api_operation_id === 'getCandleHistory');
+      if (m?.limits?.max_candles_per_request) v = m.limits.max_candles_per_request;
+      // sesuaikan jeda request bila server melaporkan batas per detik
+      const rps = Number(m?.limits?.max_requests_per_second || m?.limits?.requests_per_second || j?.limits?.rest?.max_requests_per_second || j?.limits?.rest?.requests_per_second || 0);
+      if (isFinite(rps) && rps > 0) minGapMs = Math.min(2000, Math.max(minGapMs, Math.ceil(1000 / rps)));
+    } catch { /* pakai bawaan */ }
+    limCache.set(k, { v, at: Date.now() });
+    return v;
+  })().finally(() => limInflight.delete(k));
+  limInflight.set(k, p);
+  return p;
 }
 
 // nama instrumen Exness berbeda per jenis akun: XAUUSD (Raw/Pro), XAUUSDm (Standard), USTECm, US30m, …
