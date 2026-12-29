@@ -3,6 +3,7 @@ import { TOOLS, CATEGORIES, UTILITIES, VISUAL } from './tools.js';
 import { initDraggable } from './draggable.js';
 import { SYMBOLS as SYMBOL_LIST } from './data/symbols.js';
 import { FA, FA_CATS } from './faicons.js';
+import { symIconHtml as renderSymIcon } from './symicons.js';
 import { INDICATORS, defaultParams, indicatorLabel, technicalRating, setPineData } from './indicators.js';
 import { ds, isNative, loadCreds, saveCreds, mtAccounts, metaapiAccounts } from './datasource.js';
 import { bridgeUrl } from './data/bridge.js';
@@ -108,10 +109,7 @@ function toast(msg, ms = 2200) {
 }
 const fmtP = (v, dg) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: dg, maximumFractionDigits: dg });
 function symIconHtml(s) {
-  const info = symInfo(s) || { icon: 'fx' };
-  const map = { gold: ['#d4a017', 'Au'], silver: ['#9e9e9e', 'Ag'], btc: ['#f7931a', '₿'], eth: ['#627eea', 'Ξ'], index: ['#2962ff', '▲'], oil: ['#37474f', '◆'], usd: ['#1b5e20', '$'], crypto: ['#f0b90b', s.replace(/USDT$|BTC$/, '').slice(0, 2)] };
-  const [bg, ch] = map[info.icon] || ['#3f51b5', ({ EUR: '€', GBP: '£', USD: '$', AUD: 'A$', NZD: 'N$', JPY: '¥', CAD: 'C$', CHF: '₣' })[s.slice(0, 3)] || s[0]];
-  return `<span class="sym-icon" style="background:${bg}">${ch}</span>`;
+  return renderSymIcon(s, symInfo(s));
 }
 
 // =====================================================================
