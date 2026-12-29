@@ -16,8 +16,11 @@ export function saveCreds(c) { localStorage.setItem(KEY, JSON.stringify(c)); }
 
 async function api(path) {
   const r = await fetch(path);
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  const text = await r.text();
+  let j = null;
+  try { j = text ? JSON.parse(text) : null; } catch { /* respons bukan JSON */ }
+  if (!r.ok) throw new Error(j?.error || text.trim().slice(0, 120) || `${r.status} ${r.statusText}`);
+  if (j == null) throw new Error('Respons server tidak valid');
   return j;
 }
 
