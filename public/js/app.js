@@ -1824,12 +1824,17 @@ const menuPage = new MenuPage($('#menuBody'), {
     if (hasBn) return LIVE_BN_DEFAULT.filter(s => symInfo(s, 'binance')).map(s => [s, 'binance']);
     return state.watchlist;
   };
+  const isOldCtraderDefault = () =>
+    state.watchlist.length === 10 &&
+    state.watchlist.slice(0, 9).every(([s, b], i) => s === LIVE_FX_DEFAULT[i] && b === 'mt_ctrader') &&
+    state.watchlist[9]?.[0] === 'BTCUSDT' && state.watchlist[9]?.[1] === 'binance';
   const hasLiveStatus = Object.keys(brokerStatus).length > 0 && Object.keys(BROKERS).some(isLiveBroker);
   if (hasLiveStatus) {
     const fx = liveFxBroker();
     if (!saved.watchlist) {
       state.watchlist = liveWatchlist();
       state.wlLiveMigrated = true;
+      state.wlOpt2Migrated = true;
       save();
     } else if (!state.wlLiveMigrated && !isLiveBroker('oanda') && state.watchlist.some(([, b]) => b === 'oanda')) {
       if (fx === 'mt_exness') {
@@ -1846,6 +1851,14 @@ const menuPage = new MenuPage($('#menuBody'), {
         state.watchlist = keep.length >= 3 ? keep : liveWatchlist();
       }
       state.wlLiveMigrated = true;
+      state.wlOpt2Migrated = true;
+      save();
+    } else if (!state.wlOpt2Migrated) {
+      if (fx === 'mt_exness' && isOldCtraderDefault()) {
+        state.watchlist = liveWatchlist();
+        state.panes.forEach(p => { if (p.broker === 'mt_ctrader' && p.symbol === 'XAUUSD') p.broker = 'mt_exness'; });
+      }
+      state.wlOpt2Migrated = true;
       save();
     }
     const liveDef = liveWatchlist()[0] || ['XAUUSD', 'oanda'];
