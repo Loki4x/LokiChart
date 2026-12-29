@@ -86,7 +86,7 @@ export function requireLogin() {
           <h1>Verifikasi email</h1>
           <p class="auth-sub">Masukkan kode OTP yang dikirim ke <b>${esc(pendingEmail)}</b></p>
           <form id="authForm" novalidate>
-            <label>Kode OTP<input id="auOtp" class="auth-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••" required></label>
+            <label>Kode OTP (6 digit)<input id="auOtp" class="auth-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required></label>
             <p class="auth-msg ${ok ? 'ok' : 'auth-err'}" role="status">${esc(msg)}</p>
             <button class="primary" type="submit">Verifikasi &amp; masuk</button>
           </form>
@@ -139,7 +139,7 @@ export function requireLogin() {
       const btn = box.querySelector('button[type=submit]');
       if (mode === 'otp') {
         const token = ($('#auOtp')?.value || '').replace(/\D/g, '');
-        if (token.length < 6 || token.length > 8) return render('Masukkan 6–8 digit kode OTP dari email Anda');
+        if (token.length !== 6) return render('Masukkan 6 digit kode OTP dari email Anda');
         btn.disabled = true; btn.textContent = 'Memverifikasi…';
         try {
           const { error } = await client().auth.verifyOtp({ email: pendingEmail, token, type: 'signup' });
