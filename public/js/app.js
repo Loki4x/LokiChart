@@ -1490,11 +1490,24 @@ $('#wlAdd').onclick = $('#wlAdd2').onclick = $('#wlSearch').onclick = () => open
 // =====================================================================
 // Pencarian simbol
 // =====================================================================
-const SYM_BASE = [['all', 'Seluruh'], ['forex', 'Forex'], ['commodity', 'Komoditas'], ['crypto', 'Kripto'], ['index', 'Indeks'], ['oanda', 'OANDA'], ['binance', 'Binance']];
-const symTabs = () => [...SYM_BASE, ...Object.entries(BROKERS).filter(([k]) => k.startsWith('mt_'))];
+const SYM_BASE = [['all', 'Seluruh'], ['forex', 'Forex'], ['commodity', 'Komoditas'], ['crypto', 'Kripto'], ['index', 'Indeks']];
+const isLiveBroker = b => Object.keys(brokerStatus).length ? brokerStatus[b] === 'live' : b === 'binance';
+const symTabs = () => [
+  ...SYM_BASE,
+  ...['oanda', 'binance', ...Object.keys(BROKERS).filter(k => k.startsWith('mt_'))]
+    .filter(isLiveBroker)
+    .map(k => [k, BROKERS[k]]),
+];
 let symTab = 'all';
-function openSearch() { $('#searchModal').classList.remove('hidden'); $('#symSearch').value = ''; renderSymList(); setTimeout(() => $('#symSearch').focus(), 50); }
+function openSearch() {
+  $('#searchModal').classList.remove('hidden');
+  $('#symSearch').value = '';
+  renderSymList();
+  setTimeout(() => $('#symSearch').focus(), 50);
+  if (!Object.keys(brokerStatus).length) ds.status().then(st => { brokerStatus = st; renderSymList(); }).catch(() => {});
+}
 function renderSymList() {
+  if (BROKERS[symTab] && !isLiveBroker(symTab)) symTab = 'all';
   $('#symTabs').innerHTML = symTabs().map(([k, n]) => `<button data-k="${k}" class="${symTab === k ? 'on' : ''}">${n}</button>`).join('');
   const q = $('#symSearch').value.trim().toUpperCase().replace(/[^A-Z0-9 ]/g, '');
   const row = s => {
@@ -1504,22 +1517,25 @@ function renderSymList() {
       <button class="add" data-add="1" title="${inWl ? 'Hapus dari' : 'Tambah ke'} daftar pantau">${inWl ? '✓' : '+'}</button></div>`;
   };
   const list = SYMBOLS.filter(s => {
+    if (!isLiveBroker(s.broker)) return false;
     if (BROKERS[symTab]) { if (s.broker !== symTab) return false; }
     else if (symTab !== 'all' && !s.type.includes(symTab)) return false;
     return !q || s.symbol.includes(q) || s.desc.toUpperCase().includes(q);
   });
-  const recent = !q && symTab === 'all' ? state.recent.map(r => symInfo(r.symbol, r.broker)).filter(Boolean) : [];
+  const recent = !q && symTab === 'all' ? state.recent.map(r => symInfo(r.symbol, r.broker)).filter(s => s && isLiveBroker(s.broker)) : [];
   // simbol Binance apa pun yang belum ada di daftar (spot "KODE", futures "KODE.P")
   const qq = q.replace(/\s/g, ''), base = qq.replace(/\.P$/, '');
-  const extra = /^[A-Z0-9]{4,20}$/.test(base) && (symTab === 'all' || symTab === 'binance' || symTab === 'crypto')
+  const extra = isLiveBroker('binance') && /^[A-Z0-9]{4,20}$/.test(base) && (symTab === 'all' || symTab === 'binance' || symTab === 'crypto')
     ? [[base, 'Spot'], [base + '.P', 'Futures (perpetual)']].filter(([n]) => !symInfo(n, 'binance'))
       .map(([n, k]) => `<div class="sym-row add-bn" data-bn="${n}">${symIconHtml(n)}<div><b>${n}</b><small>Tambahkan dari Binance ${k}</small></div><div class="r"><b>Binance</b><small>uji & tambahkan</small></div><span class="add">+</span></div>`).join('')
     : '';
   // nama simbol persis seperti di MT5 broker (mis. XAUUSDm, US30Cash, GOLD.r)
   const raw = $('#symSearch').value.trim();
-  const mtB = Object.keys(BROKERS).filter(k => k.startsWith('mt_') && (symTab === 'all' || symTab === k));
+  const mtB = Object.keys(BROKERS).filter(k => k.startsWith('mt_') && isLiveBroker(k) && (symTab === 'all' || symTab === k));
   const extraMt = /^[A-Za-z0-9._#-]{2,30}$/.test(raw) ? mtB.filter(b => !symInfo(raw, b)).map(b => `<div class="sym-row add-bn" data-mt="${b}" data-n="${esc(raw)}">${symIconHtml(raw.toUpperCase())}<div><b>${esc(raw)}</b><small>Tambahkan dari ${esc(BROKERS[b])} (nama simbol di MT5)</small></div><div class="r"><b>${esc(BROKERS[b])}</b><small>uji & tambahkan</small></div><span class="add">+</span></div>`).join('') : '';
-  $('#symList').innerHTML = (recent.length ? '<div class="sym-sec">Simbol terbaru</div>' + recent.map(row).join('') + '<div class="sym-sec">Semua simbol</div>' : '') + (list.map(row).join('') || (extra || extraMt ? '' : '<div class="empty">Simbol tidak ditemukan</div>')) + (extra ? '<div class="sym-sec">Cari di Binance</div>' + extra : '') + (extraMt ? '<div class="sym-sec">Cari di akun MetaTrader</div>' + extraMt : '');
+  const anyLive = Object.keys(BROKERS).some(isLiveBroker);
+  const emptyMsg = anyLive ? 'Simbol tidak ditemukan' : 'Belum ada broker live yang terhubung';
+  $('#symList').innerHTML = (recent.length ? '<div class="sym-sec">Simbol terbaru</div>' + recent.map(row).join('') + '<div class="sym-sec">Semua simbol</div>' : '') + (list.map(row).join('') || (extra || extraMt ? '' : `<div class="empty">${emptyMsg}</div>`)) + (extra ? '<div class="sym-sec">Cari di Binance</div>' + extra : '') + (extraMt ? '<div class="sym-sec">Cari di akun MetaTrader</div>' + extraMt : '');
 }
 $('#symSearch').oninput = renderSymList;
 $('#symTabs').onclick = e => { if (e.target.dataset.k) { symTab = e.target.dataset.k; renderSymList(); } };
@@ -1620,9 +1636,10 @@ $('#saveSet').onclick = async () => {
     bridge: brUrl ? { url: brUrl, key: g('brKey'), name: g('brName') || 'MT5 VPS' } : undefined });
   syncMtBrokers(); addMtSymbols();
   $('#setStatus').textContent = 'Menguji koneksi…';
+  brokerStatus = await ds.status();
   const out = [];
   for (const b of ['oanda', 'binance', ...Object.keys(BROKERS).filter(k => k.startsWith('mt_'))]) {
-    const st = (await ds.status())[b];
+    const st = brokerStatus[b];
     if (b === 'binance') { try { await ds.candles('binance', 'BTCUSDT', '1h', 2); out.push('Binance: ✓ terhubung (data publik, tanpa akun)'); } catch (e) { out.push('Binance: ✗ ' + e.message); } continue; }
     if (st !== 'live') { out.push(`${BROKERS[b]}: demo (belum diisi)`); continue; }
     try { await ds.candles(b, 'EURUSD', '1h', 2); out.push(`${BROKERS[b]}: ✓ terhubung`); } catch (e) { out.push(`${BROKERS[b]}: ✗ ${e.message}`); }
@@ -1733,7 +1750,7 @@ $('#adminBody').addEventListener('click', async e => {
     st.textContent = 'Tersimpan. Menguji koneksi (server memakai pengaturan baru dalam ±30 detik)…';
     await new Promise(r => setTimeout(r, 1500));
     const info = await ds.cloudInfo(true).catch(() => null);
-    if (info) { syncMtBrokers(info.mt); addMtSymbols(); }
+    if (info) { brokerStatus = info.brokers || brokerStatus; syncMtBrokers(info.mt); addMtSymbols(); }
     const out = [];
     for (const b of ['oanda', ...Object.keys(BROKERS).filter(k => k.startsWith('mt_'))]) {
       if (info?.brokers?.[b] !== 'live') { out.push(`${BROKERS[b]}: belum diisi`); continue; }
