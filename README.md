@@ -65,7 +65,7 @@ Aplikasi wajib login (email & password) bila Supabase sudah dikonfigurasi. API k
    `update public.profiles set role = 'admin' where email = 'EMAIL_ANDA';`
    Masuk ulang: menu **Dashboard admin** muncul (Broker & API key, Pengguna).
 
-Supabase → Authentication → Providers → Email: aktifkan/nonaktifkan "Confirm email" sesuai kebutuhan (bila aktif, pengguna harus membuka tautan di email sebelum bisa masuk). Paket gratis Supabase dijeda bila proyek tidak dipakai 7 hari; buka dashboard Supabase untuk mengaktifkannya lagi.
+Supabase → Authentication → Providers → Email: aktifkan/nonaktifkan "Confirm email" sesuai kebutuhan. Bila aktif, ubah template email di **Authentication → Emails → Templates → Confirm signup** agar menampilkan kode OTP **`{{ .Token }}`** (bukan tautan `{{ .ConfirmationURL }}`). Paket gratis Supabase dijeda bila proyek tidak dipakai 7 hari; buka dashboard Supabase untuk mengaktifkannya lagi.
 
 Selama `SUPABASE_URL` kosong, aplikasi tetap berjalan tanpa login seperti sebelumnya.
 
