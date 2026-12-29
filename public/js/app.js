@@ -1798,7 +1798,62 @@ const menuPage = new MenuPage($('#menuBody'), {
   for (const cs of state.customSymbols || []) if (!symInfo(cs.symbol, cs.broker)) SYMBOLS.push(cs);
   addMtSymbols();
   try { brokerStatus = await ds.status(); } catch { /* */ }
-  state.panes.forEach(p => { if (!symInfo(p.symbol, p.broker)) { p.symbol = 'XAUUSD'; p.broker = 'oanda'; } p.studies ||= defStudies(); p.chartType ||= 'candles'; });
+  const LIVE_FX_DEFAULT = ['XAUUSD', 'XAGUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'GBPJPY', 'AUDUSD', 'US30', 'NAS100'];
+  const LIVE_BN_DEFAULT = ['XAUUSDT.P', 'XAGUSDT.P', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'BTCUSDT.P', 'ETHUSDT.P'];
+  const liveFxBroker = () => {
+    if (isLiveBroker('oanda')) return 'oanda';
+    const mts = Object.keys(BROKERS).filter(k => k.startsWith('mt_') && isLiveBroker(k));
+    // Utamakan cTrader (WebSocket live) agar daftar pantau awal tidak langsung membebani rate limit REST Exness
+    return mts.find(k => k === 'mt_ctrader') || mts.find(k => k !== 'mt_exness') || mts[0] || null;
+  };
+  const liveWatchlist = () => {
+    const fx = liveFxBroker(), hasBn = isLiveBroker('binance');
+    if (fx) {
+      const out = LIVE_FX_DEFAULT.filter(s => symInfo(s, fx)).map(s => [s, fx]);
+      if (hasBn && symInfo('BTCUSDT', 'binance')) out.push(['BTCUSDT', 'binance']);
+      if (out.length) return out;
+    }
+    if (hasBn) return LIVE_BN_DEFAULT.filter(s => symInfo(s, 'binance')).map(s => [s, 'binance']);
+    return state.watchlist;
+  };
+  const hasLiveStatus = Object.keys(brokerStatus).length > 0 && Object.keys(BROKERS).some(isLiveBroker);
+  if (hasLiveStatus) {
+    const fx = liveFxBroker();
+    if (!saved.watchlist) {
+      state.watchlist = liveWatchlist();
+      state.wlLiveMigrated = true;
+      save();
+    } else if (!state.wlLiveMigrated && !isLiveBroker('oanda') && state.watchlist.some(([, b]) => b === 'oanda')) {
+      if (fx) {
+        const seen = new Set();
+        state.watchlist = state.watchlist.map(([s, b]) => (b === 'oanda' && symInfo(s, fx)) ? [s, fx] : [s, b])
+          .filter(([s, b]) => isLiveBroker(b) && symInfo(s, b) && !seen.has(`${s}|${b}`) && seen.add(`${s}|${b}`));
+        if (!state.watchlist.length) state.watchlist = liveWatchlist();
+      } else {
+        const keep = state.watchlist.filter(([s, b]) => isLiveBroker(b) && symInfo(s, b));
+        state.watchlist = keep.length >= 3 ? keep : liveWatchlist();
+      }
+      state.wlLiveMigrated = true;
+      save();
+    }
+    const liveDef = liveWatchlist()[0] || ['XAUUSD', 'oanda'];
+    if (!saved.panes && !saved.symbol) {
+      state.panes[0] = { ...state.panes[0], symbol: liveDef[0], broker: liveDef[1] };
+      save();
+    } else if (!isLiveBroker('oanda')) {
+      let changed = false;
+      state.panes.forEach(p => {
+        if (p.broker === 'oanda') {
+          if (fx && symInfo(p.symbol, fx)) p.broker = fx;
+          else { p.symbol = liveDef[0]; p.broker = liveDef[1]; }
+          changed = true;
+        }
+      });
+      if (changed) save();
+    }
+  }
+  const fallbackPane = liveWatchlist()[0] || ['XAUUSD', 'oanda'];
+  state.panes.forEach(p => { if (!symInfo(p.symbol, p.broker)) { p.symbol = fallbackPane[0]; p.broker = fallbackPane[1]; } p.studies ||= defStudies(); p.chartType ||= 'candles'; });
   buildPanes();
   setTheme(state.theme);
   applyRail();
