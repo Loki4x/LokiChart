@@ -1799,15 +1799,23 @@ const menuPage = new MenuPage($('#menuBody'), {
   addMtSymbols();
   try { brokerStatus = await ds.status(); } catch { /* */ }
   const LIVE_FX_DEFAULT = ['XAUUSD', 'XAGUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'GBPJPY', 'AUDUSD', 'US30', 'NAS100'];
+  const LIVE_EX_SHORT = ['XAUUSD', 'EURUSD', 'GBPUSD', 'NAS100'];
+  const LIVE_BN_MIX = ['XAGUSDT.P', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT'];
   const LIVE_BN_DEFAULT = ['XAUUSDT.P', 'XAGUSDT.P', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'BTCUSDT.P', 'ETHUSDT.P'];
   const liveFxBroker = () => {
+    if (isLiveBroker('mt_exness')) return 'mt_exness';
     if (isLiveBroker('oanda')) return 'oanda';
     const mts = Object.keys(BROKERS).filter(k => k.startsWith('mt_') && isLiveBroker(k));
-    // Utamakan cTrader (WebSocket live) agar daftar pantau awal tidak langsung membebani rate limit REST Exness
-    return mts.find(k => k === 'mt_ctrader') || mts.find(k => k !== 'mt_exness') || mts[0] || null;
+    return mts.find(k => k === 'mt_ctrader') || mts[0] || null;
   };
   const liveWatchlist = () => {
     const fx = liveFxBroker(), hasBn = isLiveBroker('binance');
+    // Opsi 2: Exness ringkas (4 pair utama) + Binance agar beban awal REST Exness tetap ringan
+    if (fx === 'mt_exness') {
+      const out = LIVE_EX_SHORT.filter(s => symInfo(s, fx)).map(s => [s, fx]);
+      if (hasBn) out.push(...LIVE_BN_MIX.filter(s => symInfo(s, 'binance')).map(s => [s, 'binance']));
+      if (out.length) return out;
+    }
     if (fx) {
       const out = LIVE_FX_DEFAULT.filter(s => symInfo(s, fx)).map(s => [s, fx]);
       if (hasBn && symInfo('BTCUSDT', 'binance')) out.push(['BTCUSDT', 'binance']);
@@ -1824,7 +1832,11 @@ const menuPage = new MenuPage($('#menuBody'), {
       state.wlLiveMigrated = true;
       save();
     } else if (!state.wlLiveMigrated && !isLiveBroker('oanda') && state.watchlist.some(([, b]) => b === 'oanda')) {
-      if (fx) {
+      if (fx === 'mt_exness') {
+        const custom = state.watchlist.filter(([s, b]) => b !== 'oanda' && isLiveBroker(b) && symInfo(s, b));
+        const seen = new Set();
+        state.watchlist = [...liveWatchlist(), ...custom].filter(([s, b]) => !seen.has(`${s}|${b}`) && seen.add(`${s}|${b}`));
+      } else if (fx) {
         const seen = new Set();
         state.watchlist = state.watchlist.map(([s, b]) => (b === 'oanda' && symInfo(s, fx)) ? [s, fx] : [s, b])
           .filter(([s, b]) => isLiveBroker(b) && symInfo(s, b) && !seen.has(`${s}|${b}`) && seen.add(`${s}|${b}`));
